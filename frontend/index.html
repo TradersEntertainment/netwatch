@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, interactive-widget=resizes-content"
+    />
+    <link rel="icon" href="/favicon.svg" />
+    <title>NetWatch</title>
+    <!-- theme.ts'deki kuralın aynısı. Koyu temada sayfa açılırken bir an beyaz yanmasın. -->
+    <script>
+      document.documentElement.dataset.theme =
+        localStorage.getItem("netwatch-tema") ??
+        (matchMedia("(prefers-color-scheme: dark)").matches ? "koyu" : "acik");
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

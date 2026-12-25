@@ -1,0 +1,21 @@
+# SME ModbusSim ayarı: iki sanal cihaz. Değerleri kendiliğinden değişir.
+# Arıza denemek için ekranı: http://localhost:8081
+
+simulation: {tick_seconds: 1}
+
+listeners:
+  - {id: tcp1, type: tcp, host: 0.0.0.0, port: 5020}
+  - {id: rtu1, type: rtu_over_tcp, host: 0.0.0.0, port: 5021} # Modbus TCP'yi anlamaz
+
+devices:
+  - name: Enerji-analizoru
+    description: Üç fazlı enerji analizörü
+    unit_id: 1
+    template: power_meter
+    params: {voltage_v: 230, base_load_kw: 30}
+
+  - name: Sicaklik-sensoru
+    description: Oda sıcaklığı ve nemi
+    unit_id: 2
+    template: env_sensor
+    params: {temperature_c: 24}

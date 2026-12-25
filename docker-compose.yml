@@ -1,0 +1,64 @@
+# NetWatch, veritabanı ve iki cihaz simülatörü:
+#
+#   docker compose up -d --build --wait
+#
+#   Panel:              http://localhost:8090
+#   Modbus simülatörü:  http://localhost:8081   (arıza denemek için)
+#
+# Bu sürümde henüz giriş ekranı yok. Bu yüzden portlar yalnızca bu bilgisayardan açılır.
+# Kapatıp verileri silmek için: docker compose down -v
+
+name: netwatch-java
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: netwatch
+      POSTGRES_PASSWORD: netwatch
+      POSTGRES_DB: netwatch
+    ports: ["127.0.0.1:5433:5432"] # uygulamayı Docker'sız geliştirirken kullanılır
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U netwatch"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  app:
+    build: .
+    environment:
+      NETWATCH_DB_URL: jdbc:postgresql://db:5432/netwatch
+      NETWATCH_SAMPLE_DEVICES: "true" # boş veritabanına örnek cihazları ekler
+    ports: ["127.0.0.1:8090:8090"]
+    networks: [default, devices]
+    depends_on:
+      db: { condition: service_healthy }
+    restart: unless-stopped
+
+  modbus-sim:
+    build: { context: simulators, target: modbus }
+    ports:
+      - "127.0.0.1:8081:8081" # simülatörün ekranı
+      - "127.0.0.1:5020:5020"
+    networks:
+      devices: { ipv4_address: 198.51.100.10 }
+    restart: unless-stopped
+
+  snmp-sim:
+    build: { context: simulators, target: snmp }
+    ports: ["127.0.0.1:1161:1161/udp"]
+    networks:
+      devices: { ipv4_address: 198.51.100.20 }
+    restart: unless-stopped
+
+volumes:
+  db:
+
+networks:
+  # Sanal cihazların ağı. Adresler gerçek ağlarda kullanılmayan örnek aralıktandır (RFC 5737).
+  devices:
+    ipam:
+      config:
+        - subnet: 198.51.100.0/24

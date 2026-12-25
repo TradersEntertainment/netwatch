@@ -1,0 +1,176 @@
+import axios from "axios";
+
+export type Protocol = "PING" | "TCP" | "MODBUS_TCP" | "SNMP_V1" | "SNMP_V2C";
+
+export type Reason =
+  | "NAME_NOT_FOUND"
+  | "NO_ROUTE"
+  | "TIMEOUT"
+  | "REFUSED"
+  | "NO_RESPONSE"
+  | "CONNECTION_CLOSED"
+  | "PROTOCOL_ERROR"
+  | "GATEWAY_TARGET"
+  | "DEVICE_ERROR"
+  | "CHECK_FAILED";
+
+/** Neye bakılacak? Protokolün kullanmadığı alanlar boştur. */
+export interface Target {
+  address: string;
+  protocol: Protocol;
+  port: number | null;
+  unitId: number | null;
+  community: string | null;
+  timeoutMs: number | null;
+}
+
+/** Bir kontrolün sonucu. reason boşsa cihaz cevap verdi. */
+export interface Result {
+  checkedAt: string;
+  reason: Reason | null;
+  latencyMs: number | null;
+  pingReplied: boolean | null;
+  detail: string | null;
+}
+
+export type RegisterType = "COIL" | "DISCRETE_INPUT" | "HOLDING_REGISTER" | "INPUT_REGISTER";
+export type ValueFormat = "UINT16" | "INT16" | "UINT32" | "INT32" | "FLOAT32";
+
+export type ReadFailure =
+  | "NO_SUCH_POINT"
+  | "UNSUPPORTED_TYPE"
+  | "REJECTED"
+  | "BUSY"
+  | "DEVICE_ERROR"
+  | "GATEWAY_TARGET"
+  | "NO_ANSWER"
+  | "CONNECTION_LOST"
+  | "NOT_ASKED"
+  | "PROTOCOL_ERROR"
+  | "READ_FAILED";
+
+/** Cihazın neresinden okunacak? Protokole göre modbus ya da snmp doludur. */
+export interface Place {
+  modbus?: {
+    registerType: RegisterType;
+    registerAddress: number | null;
+    format: ValueFormat;
+  } | null;
+  snmp?: { oid: string } | null;
+}
+
+export interface ReadInput extends Place {
+  target: Target;
+}
+
+/** Okunan değer ya da okunamama sebebi. failure boşsa değer okundu. */
+export interface ReadOutcome {
+  value: string | null;
+  type: string | null;
+  raw: string | null;
+  latencyMs: number | null;
+  failure: ReadFailure | null;
+  detail: string | null;
+}
+
+/** Okuma testi. Erişim tamam değilse okumaya geçilmemiştir, read boştur. */
+export interface Reading {
+  access: Result;
+  read: ReadOutcome | null;
+}
+
+export type ModelKind = "MODBUS" | "SNMP";
+
+/** Modelin okunacak bir değeri. Cihazdan gelen sayı scale ile çarpılır. */
+export interface ModelPoint extends Place {
+  name: string;
+  unit: string | null;
+  scale: number | null;
+}
+
+/** Cihaz modeli: o modelden hangi değerler nereden okunur? Aynı modeldeki cihazlar paylaşır. */
+export interface ModelInput {
+  name: string;
+  kind: ModelKind;
+  points: ModelPoint[];
+}
+export interface DeviceModel extends ModelInput {
+  id: number;
+}
+
+/** Modelin bir değerinin son okunuşu. failure boşsa değer okundu. */
+export interface PointValue {
+  name: string;
+  unit: string | null;
+  value: string | null;
+  /** Değer sayı mı? Değilse olduğu gibi gösterilir. */
+  numeric: boolean;
+  failure: ReadFailure | null;
+  detail: string | null;
+}
+
+export interface DeviceInput {
+  name: string;
+  target: Target;
+  /** Boşsa yalnızca erişime bakılır, değer okunmaz. */
+  modelId: number | null;
+  intervalSeconds: number | null;
+  latencyWarnMs: number | null;
+  enabled: boolean;
+}
+
+export interface Device extends DeviceInput {
+  id: number;
+  state: "OK" | "UYARI" | "ERISILEMEZ" | "DUZELDI" | null;
+  consecutiveFailures: number;
+  last: Result | null;
+  /** Şimdiki ayarıyla en son ne zaman cevap verdi? Hiç vermediyse boştur. */
+  lastAnsweredAt: string | null;
+  /** Son kopmanın ilk hatası. Cihaz düzelse de kalır, hiç hata olmadıysa boştur. */
+  firstFailedAt: string | null;
+  /** Modelin değerleri. Cihaza erişilemezse son okunanlar kalır. */
+  values: PointValue[] | null;
+  valuesReadAt: string | null;
+}
+
+const http = axios.create({ baseURL: "/api", timeout: 30_000 });
+/** Cihaz yavaşsa ya da aynı hatta başka bir okuma sürüyorsa cevap gecikir. */
+const patient = { timeout: 60_000 };
+
+/** Ne kadar bekleneceğini store.ts bilir: ilk liste gecikebilir, sonrakiler hemen gelir. */
+export const listDevices = (timeout: number) =>
+  http.get<Device[]>("/devices", { timeout }).then((r) => r.data);
+export const createDevice = (input: DeviceInput) =>
+  http.post<Device>("/devices", input).then((r) => r.data);
+export const updateDevice = (id: number, input: DeviceInput) =>
+  http.put<Device>(`/devices/${id}`, input).then((r) => r.data);
+export const deleteDevice = (id: number) => http.delete(`/devices/${id}`);
+export const checkDevice = (id: number) =>
+  http.post<Device>(`/devices/${id}/check`, undefined, patient).then((r) => r.data);
+export const lastResults = (id: number) =>
+  http.get<Result[]>(`/devices/${id}/results`).then((r) => r.data);
+export const tryTarget = (target: Target) =>
+  http.post<Result>("/check", target, patient).then((r) => r.data);
+
+export const listModels = () => http.get<DeviceModel[]>("/models").then((r) => r.data);
+export const createModel = (input: ModelInput) =>
+  http.post<DeviceModel>("/models", input).then((r) => r.data);
+export const updateModel = (id: number, input: ModelInput) =>
+  http.put<DeviceModel>(`/models/${id}`, input).then((r) => r.data);
+export const deleteModel = (id: number) => http.delete(`/models/${id}`);
+
+export const readValue = (input: ReadInput) =>
+  http.post<Reading>("/read", input, patient).then((r) => r.data);
+
+/** Sunucunun hatası: genel mesaj ve alan alan açıklamalar. */
+export function readError(error: unknown): { message: string; fields: Record<string, string> } {
+  if (axios.isAxiosError(error) && error.response) {
+    const { detail, fields } = error.response.data ?? {};
+    return { message: detail ?? "Sunucu isteği yapamadı", fields: fields ?? {} };
+  }
+  const late = axios.isAxiosError(error) && error.code === "ECONNABORTED";
+  return {
+    message: late ? "Cevap zamanında gelmedi, biraz sonra yeniden dene" : "Sunucuya ulaşılamadı",
+    fields: {},
+  };
+}

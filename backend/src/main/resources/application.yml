@@ -1,0 +1,37 @@
+spring:
+  application:
+    name: netwatch
+  datasource:
+    url: ${NETWATCH_DB_URL:jdbc:postgresql://localhost:5433/netwatch}
+    username: ${NETWATCH_DB_USER:netwatch}
+    password: ${NETWATCH_DB_PASSWORD:netwatch}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate # tabloları Flyway kurar, Hibernate yalnızca uyuşuyor mu diye bakar
+    properties:
+      hibernate.jdbc.time_zone: UTC
+  web:
+    resources:
+      cache:
+        cachecontrol:
+          no-cache: true # yeni sürüm gelince tarayıcı eski sayfada kalmasın
+
+server:
+  # Giriş ekranı yok, bu yüzden yalnızca bu bilgisayardan açılır. Docker imajı bunu değiştirir.
+  address: ${NETWATCH_ADDRESS:127.0.0.1}
+  port: ${NETWATCH_PORT:8090}
+  compression:
+    enabled: true # sayfa yavaş ağda da çabuk açılsın
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+netwatch:
+  # Boş veritabanına simülatörleri gösteren örnek cihazları ekler
+  sample-devices: ${NETWATCH_SAMPLE_DEVICES:false}
+  # Cihazların düzenli kontrolü. Testlerde kapatılır.
+  monitor-enabled: true
