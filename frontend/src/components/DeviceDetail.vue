@@ -8,8 +8,8 @@ import { readError, type Device, type Reading, type Result, type Target } from "
 import pcPicture from "../assets/pc.webp";
 import { commonOf, someNames } from "../common";
 import { explain, isSnmp, PROTOCOL_LABEL, readSteps, steps, type Step } from "../diagnosis";
-import { unreadText } from "../models";
-import { explainRead, isReadable, valueText } from "../reading";
+import { readingText, unreadText } from "../models";
+import { explainRead, isReadable } from "../reading";
 import { PICTURE } from "../pictures";
 import { wide } from "../selection";
 import {
@@ -142,7 +142,7 @@ const value = computed(() => {
       ? `${tally.value.read}/${tally.value.all} okundu`
       : undefined;
   if (!own.value?.read || own.value.read.failure) return undefined;
-  const text = valueText(own.value.read);
+  const text = readingText(own.value);
   return text.length <= 12 ? text : undefined;
 });
 function word({ status }: Step, i: number): string {

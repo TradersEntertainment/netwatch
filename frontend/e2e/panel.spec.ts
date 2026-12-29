@@ -597,6 +597,54 @@ test("model eklenir, cihaz modelin değerlerini kendiliğinden okur", async ({ p
   await expect(models.getByText(/silinemez, 1 cihaz kullanıyor/)).toBeVisible();
 });
 
+/** Simülatördeki 3 numaralı cihaz 32 bitlik sayıları ters register sırasıyla yayınlar. */
+test("ters sırayla gelen sayı sıra seçilince düzelir, modele de öyle yazılır", async ({
+  page,
+  request,
+}) => {
+  const target = { ...ANALYZER, unitId: 3 };
+  const input = { name: "Deneme ters", target, intervalSeconds: 3600, enabled: true };
+  await page.goto(`/#cihaz-${await create(request, "/api/devices", input)}`);
+  const test = page.getByRole("region", { name: "Okuma testi" });
+  const choose = async (label: string, option: string) => {
+    await test.getByRole("combobox", { name: label }).click();
+    await page.getByRole("option", { name: option, exact: true }).click();
+  };
+  const read = async () => {
+    await test.getByRole("button", { name: "Değeri oku" }).click();
+    await expect(test.getByText("Değer okundu")).toBeVisible();
+  };
+  const voltage = /^2[23]\d(,\d+)?$/;
+
+  await choose("Register tipi", "Input register");
+  await expect(test.getByRole("combobox", { name: "Register sırası" })).toHaveCount(0);
+  await choose("Veri tipi", "FLOAT32, ondalıklı");
+  await read();
+  await expect(test.locator(".value")).not.toHaveText(voltage);
+  await expect(test.getByText(/^FLOAT32, ham değer [0-9A-F]{4} 43[0-9A-F]{2}$/)).toBeVisible();
+
+  await choose("Register sırası", "CDAB");
+  await read();
+  await expect(test.locator(".value")).toHaveText(voltage);
+
+  // Çarpan ve ekleme testte de uygulanır, cihazdan gelen sayı altında yazar
+  await test.getByLabel("Ekle").fill("-1000");
+  await expect(test.getByText("Değer okundu")).toBeHidden();
+  await read();
+  await expect(test.locator(".value")).toHaveText(/^-7[67]\d(,\d+)?$/);
+  await expect(test.getByText(/^Cihazdan gelen sayı 2[23]\d(,\d+)?\.$/)).toBeVisible();
+
+  await test.getByRole("button", { name: "Bunu her kontrolde oku" }).click();
+  const form = page.getByRole("dialog");
+  await expect(form.getByRole("combobox", { name: "Register sırası" })).toHaveText("CDAB");
+  await expect(form.getByLabel("Ekle", { exact: true })).toHaveValue("-1000");
+  await form.getByLabel("Modelin adı").fill("Deneme ters modeli");
+  await form.getByLabel("Ad", { exact: true }).fill("Gerilim");
+  await form.getByRole("button", { name: "Kaydet" }).click();
+  const values = page.getByRole("region", { name: "Değerler" });
+  await expect(values.getByRole("definition")).toHaveText([/^-7[67]\d(,\d+)?\s*$/]);
+});
+
 /** Modeli olan cihaz. Saatte bir kontrol edilir, test sürerken değerleri kendiliğinden değişmez. */
 async function createWithModel(request: APIRequestContext, points: object[], model = "modeli") {
   const modelId = await create(request, "/api/models", {

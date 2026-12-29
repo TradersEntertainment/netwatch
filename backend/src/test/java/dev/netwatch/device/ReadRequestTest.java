@@ -14,11 +14,15 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class ReadRequestTest {
 
-    private static final ReadRequest.Modbus REGISTER = new ReadRequest.Modbus(RegisterType.HOLDING_REGISTER, 5, null);
+    private static final ReadRequest.Modbus REGISTER = new ReadRequest.Modbus(RegisterType.HOLDING_REGISTER, 5, null, null);
     private static final ReadRequest.Snmp OID = new ReadRequest.Snmp(" .1.3.6.1.2.1.1.1.0 ");
 
     private static TargetRequest target(Protocol protocol) {
         return new TargetRequest("10.0.0.1", protocol, null, null, null, null);
+    }
+
+    private static ReadRequest request(TargetRequest target, ReadRequest.Modbus modbus, ReadRequest.Snmp snmp) {
+        return new ReadRequest(target, modbus, snmp, null, null);
     }
 
     @ParameterizedTest
@@ -35,23 +39,23 @@ class ReadRequestTest {
 
     @Test
     void okunacakYerProtokoleUymali() {
-        assertThat(new ReadRequest(target(Protocol.MODBUS_TCP), REGISTER, null).isPointPresent()).isTrue();
-        assertThat(new ReadRequest(target(Protocol.MODBUS_TCP), null, OID).isPointPresent()).isFalse();
-        assertThat(new ReadRequest(target(Protocol.SNMP_V2C), null, OID).isPointPresent()).isTrue();
-        assertThat(new ReadRequest(target(Protocol.SNMP_V2C), REGISTER, null).isPointPresent()).isFalse();
+        assertThat(request(target(Protocol.MODBUS_TCP), REGISTER, null).isPointPresent()).isTrue();
+        assertThat(request(target(Protocol.MODBUS_TCP), null, OID).isPointPresent()).isFalse();
+        assertThat(request(target(Protocol.SNMP_V2C), null, OID).isPointPresent()).isTrue();
+        assertThat(request(target(Protocol.SNMP_V2C), REGISTER, null).isPointPresent()).isFalse();
     }
 
     @ParameterizedTest
     @EnumSource(names = {"PING", "TCP"})
     void pingVeTcpdeDegerOkunmaz(Protocol protocol) {
-        assertThat(new ReadRequest(target(protocol), REGISTER, OID).isPointPresent()).isFalse();
+        assertThat(request(target(protocol), REGISTER, OID).isPointPresent()).isFalse();
     }
 
     @Test
     void okunacakYer() {
-        assertThat(new ReadRequest(target(Protocol.MODBUS_TCP), REGISTER, null).toPoint())
-                .isEqualTo(new ModbusPoint(RegisterType.HOLDING_REGISTER, 5, ValueFormat.UINT16));
-        assertThat(new ReadRequest(target(Protocol.SNMP_V2C), null, OID).toPoint())
+        assertThat(request(target(Protocol.MODBUS_TCP), REGISTER, null).toPoint())
+                .isEqualTo(new ModbusPoint(RegisterType.HOLDING_REGISTER, 5, ValueFormat.UINT16, null));
+        assertThat(request(target(Protocol.SNMP_V2C), null, OID).toPoint())
                 .isEqualTo(new SnmpPoint("1.3.6.1.2.1.1.1.0"));
     }
 }

@@ -10,7 +10,6 @@ import com.ghgande.j2mod.modbus.msg.ReadMultipleRegistersRequest;
 import dev.netwatch.check.CheckTarget;
 import dev.netwatch.check.ModbusClient;
 import dev.netwatch.check.Reason;
-import dev.netwatch.read.ModbusPoint.RegisterType;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.util.Arrays;
@@ -70,7 +69,7 @@ class ModbusReader implements ValueReader {
     }
 
     private static ReadOutcome value(ModbusPoint point, byte[] data, double latencyMs) {
-        boolean bit = point.type() == RegisterType.COIL || point.type() == RegisterType.DISCRETE_INPUT;
+        boolean bit = point.type().isBit();
         int expected = bit ? 1 : 2 * point.format().registers();
         if (data.length != expected) {
             String detail = expected + " bayt istendi, " + data.length + " bayt geldi";
@@ -79,10 +78,11 @@ class ModbusReader implements ValueReader {
         if (bit) {
             return ReadOutcome.success(String.valueOf(data[0] & 1), "BIT", null, latencyMs);
         }
-        return ReadOutcome.success(point.format().decode(data), point.format().name(), hex(data), latencyMs);
+        String value = point.format().decode(data, point.order());
+        return ReadOutcome.success(value, point.format().name(), hex(data), latencyMs);
     }
 
-    /** Register register: "4366 A746" */
+    /** Register register, cihazdan geldiği sırayla: "4366 A746" */
     private static String hex(byte[] data) {
         return IntStream.range(0, data.length / 2)
                 .mapToObj(i -> HEX.formatHex(data, 2 * i, 2 * i + 2))

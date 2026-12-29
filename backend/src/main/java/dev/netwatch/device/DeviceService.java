@@ -110,8 +110,8 @@ public class DeviceService {
     /** Kaydetmeden tek bir değer okur. */
     public ReadView read(ReadRequest request) {
         CheckTarget target = request.target().toTarget();
-        return ReadView.of(
-                lines.talk(target, () -> reading.read(target, request.toPoint()), Reading::turnedAway), now());
+        Reading read = lines.talk(target, () -> reading.read(target, request.toPoint()), Reading::turnedAway);
+        return ReadView.of(read, request.conversion(), now());
     }
 
     public List<Long> findDue() {

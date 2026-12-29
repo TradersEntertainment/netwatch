@@ -35,6 +35,8 @@ export interface Result {
 
 export type RegisterType = "COIL" | "DISCRETE_INPUT" | "HOLDING_REGISTER" | "INPUT_REGISTER";
 export type ValueFormat = "UINT16" | "INT16" | "UINT32" | "INT32" | "FLOAT32";
+/** 32 bitlik sayının baytları hangi sırayla gelir? A en büyük, D en küçük bayttır. */
+export type RegisterOrder = "ABCD" | "CDAB" | "BADC" | "DCBA";
 
 export type ReadFailure =
   | "NO_SUCH_POINT"
@@ -55,11 +57,19 @@ export interface Place {
     registerType: RegisterType;
     registerAddress: number | null;
     format: ValueFormat;
+    /** Tek register'lık değerlerde boştur. */
+    order: RegisterOrder | null;
   } | null;
   snmp?: { oid: string } | null;
 }
 
-export interface ReadInput extends Place {
+/** Cihazdan gelen sayı scale ile çarpılır, sonra offset eklenir. Boşlarsa sayı olduğu gibi kalır. */
+export interface Conversion {
+  scale: number | null;
+  offset: number | null;
+}
+
+export interface ReadInput extends Place, Conversion {
   target: Target;
 }
 
@@ -77,15 +87,16 @@ export interface ReadOutcome {
 export interface Reading {
   access: Result;
   read: ReadOutcome | null;
+  /** Çarpan ve ekleme uygulanmış sayı. İkisi de yazılmadıysa ya da değer sayı değilse boştur. */
+  computed: string | null;
 }
 
 export type ModelKind = "MODBUS" | "SNMP";
 
-/** Modelin okunacak bir değeri. Cihazdan gelen sayı scale ile çarpılır. */
-export interface ModelPoint extends Place {
+/** Modelin okunacak bir değeri */
+export interface ModelPoint extends Place, Conversion {
   name: string;
   unit: string | null;
-  scale: number | null;
 }
 
 /** Cihaz modeli: o modelden hangi değerler nereden okunur? Aynı modeldeki cihazlar paylaşır. */

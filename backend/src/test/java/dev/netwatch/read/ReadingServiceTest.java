@@ -26,7 +26,7 @@ class ReadingServiceTest {
             CheckTarget target = new CheckTarget(
                     "127.0.0.1", Protocol.MODBUS_TCP, server.port(), 1, null, Duration.ofMillis(200));
             List<ModbusPoint> points = IntStream.range(0, 5)
-                    .mapToObj(i -> new ModbusPoint(RegisterType.HOLDING_REGISTER, i, ValueFormat.UINT16))
+                    .mapToObj(i -> new ModbusPoint(RegisterType.HOLDING_REGISTER, i, ValueFormat.UINT16, null))
                     .toList();
             return new ReadingService(null, new ModbusReader(), null).readAll(target, points, limit);
         }

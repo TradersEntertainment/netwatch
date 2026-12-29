@@ -147,7 +147,7 @@ aynı modeldeki bütün cihazlar onu kullanır.
 
 | Ne farklı olabilir? | Nerede durur? |
 |---|---|
-| Okunacak register ya da OID, birimi, çarpanı | Modelde |
+| Okunacak register ya da OID, register sırası, birimi, çarpanı, eklemesi | Modelde |
 | IP, port, Slave ID, SNMP sürümü (v1 ya da v2c), community | Cihazda |
 
 1. Listenin altındaki **Cihaz modelleri**'ni aç, **Model ekle**'ye bas, değerleri yaz.
@@ -157,7 +157,18 @@ Sonrası kendiliğinden olur: cihaz her kontrol edildiğinde değerleri de okunu
 
 ![Değerler: enerji analizörünün gerilimi, akımı, gücü, frekansı ve tüketimi hattın altında yazıyor](docs/degerler.png)
 
-- **Çarpan:** cihaz 222 yollar, çarpan 0,1 ise panel 22,2 yazar. Boşsa sayı olduğu gibi kalır.
+- **Çarpan ve ekle:** sonuç = gelen × çarpan + ekle. Cihaz 722 yollar, çarpan 0,1 ve ekle -50 ise panel
+  22,2 yazar. Çarpan boşsa 1, ekle boşsa 0 sayılır.
+- **Register sırası:** 32 bitlik sayı iki register'a yazılır, sırası cihazdan cihaza değişir. A en büyük
+  bayttır. Seçilmezse ABCD'dir, tek register'lık değerlerde sorulmaz.
+
+  | Sıra | 230,5 (FLOAT32) cihazdan nasıl gelir? |
+  |---|---|
+  | ABCD | `4366 8000` |
+  | CDAB | `8000 4366` |
+  | BADC | `6643 0080` |
+  | DCBA | `0080 6643` |
+
 - Bir değer okunamazsa cihaz **Değer okunamıyor** bölümüne geçer, sebebi yanında yazar. Bu bir alarm
   değildir, cihaz çalışıyordur.
 - Cihaz susarsa son okunan değerler zamanıyla birlikte kalır.
@@ -174,8 +185,10 @@ Bir adresi modele yazmadan önce denemek içindir. Modbus ya da SNMP cihazını 
 modeli olan cihazda son kontrollerin altında, modeli olmayanda teşhisin yanında durur. Telefonda
 teşhisin altındadır.
 
-- **Modbus:** Slave ID, register tipi (holding, input, coil, discrete), register adresi ve veri tipi.
+- **Modbus:** Slave ID, register tipi (holding, input, coil, discrete), register adresi, veri tipi ve
+  32 bitlik sayılarda register sırası.
 - **SNMP v1 ve v2c:** OID.
+- **İkisinde de:** istersen çarpan ve ekle. Hesap modeldekiyle aynıdır, cihazdan gelen sayı da altında yazar.
 
 Önce erişime bakılır, tamamsa değer okunur. Değer, cevap süresi ve cihazdan gelen ham register'lar
 görünür. Okunamazsa sebep ve bakılacak yerler yazar:
@@ -190,8 +203,8 @@ görünür. Okunamazsa sebep ve bakılacak yerler yazar:
 | Cihaz bu soruya cevap vermedi | Adres yanlış ya da cihaz o an meşgul |
 
 - Register adresi 0'dan başlar. Belgede 40001 yazıyorsa Holding register, adres 0'dır.
-- 32 bitlik sayılarda ilk register büyük yarı sayılır (ABCD). Bazı cihazlar tersini kullanır, o
-  zaman hata çıkmaz ama sayı saçma görünür. Ham değer bu yüzden gösterilir.
+- Register sırası yanlışsa hata çıkmaz ama sayı saçma görünür. O zaman önce CDAB'yi dene. Ham değer
+  cihazdan geldiği sırayla gösterilir.
 - Yalnızca okuma komutları gönderilir, cihaza bir şey yazılmaz.
 - Testte okunan değer kendiliğinden kaydedilmez. Cihazın modeli yoksa **Bunu her kontrolde oku**
   düğmesi, okunan adresle dolu bir model açar. Kaydedince değer her kontrolde okunur.
@@ -250,7 +263,7 @@ flowchart LR
 |---|---|
 | `device` | Cihazın adresi, protokolü, SNMP sürümü, community'si, modeli, son durumu, son cevap verdiği an, son kopmanın ilk hatası ve son okunan değerleri |
 | `device_model` | Modelin adı ve türü (Modbus ya da SNMP) |
-| `model_point` | Modelin okunacak değerleri: ad, birim, çarpan, register ya da OID |
+| `model_point` | Modelin okunacak değerleri: ad, birim, çarpan, ekleme, register ve sırası ya da OID |
 | `check_result` | Son 30 günün kontrol sonuçları |
 
 Java 17, Spring Boot 3.5, Maven, Spring Data JPA, Vue 3, Vite 4, PrimeVue 3, Pinia, axios,
@@ -264,6 +277,8 @@ j2mod 3.0.0, SNMP4J. Tabloları Flyway kurar.
 | Arıza | Ekranından: susma, gecikme, hata kodu, kopma, yanlış cevap | Ekranı yok. Community değiştirilerek ya da durdurularak denenir |
 | Docker'sız Windows | Sitesinde `.exe` var | Python kurulu olmalı: `pip install snmpsim cryptography` |
 
+- Modbus simülatöründe üç cihaz vardır. Slave ID 3, 1 ile aynı analizördür ama 32 bitlik sayıları CDAB
+  sırasıyla yollar: register sırasını onunla dene.
 - `etingof/snmpsim` 2019'da kaldı. Aynı aracı [lextudio](https://github.com/lextudio/snmpsim)
   sürdürüyor, `pip` ile gelen odur.
 - `cryptography` kurulmazsa SNMP Simulator açılışta kapanıyor.
@@ -271,9 +286,9 @@ j2mod 3.0.0, SNMP4J. Tabloları Flyway kurar.
 
 ## Neler denendi?
 
-25 Aralık 2026, Linux:
+25 ve 29 Aralık 2026, Linux:
 
-- 203 Java testi, 95 arayüz kuralı testi, 154 tarayıcı testi. Hepsi geçiyor.
+- 230 Java testi, 97 arayüz kuralı testi, 157 tarayıcı testi. Hepsi geçiyor.
 - ModbusSim'de 10 arıza ayarı ve cihaz eklerken yapılabilecek 8 yanlış ayar (yanlış IP, port,
   Slave ID, community, protokol) tek tek denendi, hepsinde takılan adım doğru çıktı.
 - Simülatörlerin önüne gerçek bir güvenlik duvarı (iptables) konup 7 kural elle denendi. Sessizce
@@ -281,6 +296,8 @@ j2mod 3.0.0, SNMP4J. Tabloları Flyway kurar.
   diye göründü. "Port kapalı" deyince güvenlik duvarı da olabilir, dışarıdan ayrılmaz.
 - Modbus simülatörü tamamen durduruldu, sonra açıldı. Cihazlar kendiliğinden düzeldi.
 - SNMP v1 ve v2c aynı simülatörle denendi, o ikisine de cevap veriyor.
+- Dört register sırasının her biri testte, CDAB ayrıca simülatörde denendi: yanlış sırada saçma sayı,
+  doğru sırada gerilim göründü. Okuma testi ve düzenli okuma aynı sonucu verdi.
 - Ayar arama kuralları 190 bin rastgele sahte cihazda denendi: hep bitti, çalışan yaygın ayarı
   kaçırmadı, kayıtlı ayar cevap verince hiçbir şey önermedi.
 

@@ -8,14 +8,15 @@ import {
   type Device,
   type Reading,
   type ReadInput,
+  type RegisterOrder,
   type RegisterType,
   type Target,
   type ValueFormat,
 } from "../api";
 import { useChange } from "../change";
 import { focusFirstError } from "../focus";
-import { draftFrom, type ModelDraft } from "../models";
-import { FORMATS, isBit, REGISTER_TYPES } from "../reading";
+import { draftFrom, numberError, parseNumber, type ModelDraft } from "../models";
+import { FORMATS, hasOrder, isBit, ORDERS, REGISTER_TYPES } from "../reading";
 import { canSearch, changeLabel, usedBy, WHOSE, type Setting } from "../search";
 import { selectedId } from "../selection";
 import { hasAnswered } from "../status";
@@ -39,7 +40,11 @@ const unitId = ref(props.device.target.unitId);
 const registerType = ref<RegisterType>("HOLDING_REGISTER");
 const registerAddress = ref<number | null>(0);
 const format = ref<ValueFormat>("UINT16");
+const order = ref<RegisterOrder>("ABCD");
 const oid = ref("1.3.6.1.2.1.1.1.0"); // sysDescr: her SNMP cihazında bulunan tanım yazısı
+
+const scale = ref("");
+const offset = ref("");
 
 const errors = ref<Record<string, string>>({});
 const busy = ref(false);
@@ -54,13 +59,16 @@ const addressHint = computed(() => {
 
 const input = computed<ReadInput>(() => {
   const { target } = props.device;
-  if (!modbus.value) return { target, snmp: { oid: oid.value } };
+  const numbers = { scale: parseNumber(scale.value), offset: parseNumber(offset.value) };
+  if (!modbus.value) return { target, ...numbers, snmp: { oid: oid.value } };
   return {
+    ...numbers,
     target: { ...target, unitId: unitId.value },
     modbus: {
       registerType: registerType.value,
       registerAddress: registerAddress.value,
       format: format.value,
+      order: hasOrder(registerType.value, format.value) ? order.value : null,
     },
   };
 });
@@ -71,7 +79,7 @@ watch(
 );
 /** Sonuç yalnızca sorulan yer içindir. Form ya da cihazın ayarı değişince ekrandan kalkar. */
 watch(
-  () => JSON.stringify(input.value),
+  () => JSON.stringify([input.value, scale.value, offset.value]),
   () => {
     done.value = undefined;
     errors.value = {};
@@ -92,8 +100,16 @@ async function read() {
   clear();
   done.value = undefined;
   // Boş gönderilirse sunucu 1 sayar, ekranda ise boş görünür
-  errors.value = modbus.value && unitId.value === null ? { unitId: "Slave ID yaz" } : {};
-  if (errors.value.unitId) return focusFirstError(form.value);
+  const wrong = {
+    unitId: modbus.value && unitId.value === null ? "Slave ID yaz" : undefined,
+    scale: numberError(scale.value),
+    offset: numberError(offset.value),
+  };
+  errors.value = Object.fromEntries(Object.entries(wrong).filter(([, error]) => error)) as Record<
+    string,
+    string
+  >;
+  if (Object.keys(errors.value).length) return focusFirstError(form.value);
   busy.value = true;
   const asked = input.value;
   try {
@@ -199,6 +215,15 @@ watch([offer, keepable], async () => {
         >
           <Choice v-model="format" :options="FORMATS" :labelledby="field['aria-labelledby']" />
         </FormField>
+        <FormField
+          v-if="hasOrder(registerType, format)"
+          v-slot="field"
+          label="Register sırası"
+          :error="errors.order"
+          class="full"
+        >
+          <Choice v-model="order" :options="ORDERS" :labelledby="field['aria-labelledby']" />
+        </FormField>
       </template>
       <FormField
         v-else
@@ -218,6 +243,21 @@ watch([offer, keepable], async () => {
           spellcheck="false"
         />
       </FormField>
+      <div class="numbers full">
+        <FormField v-slot="field" label="Çarpan" :error="errors.scale">
+          <InputText
+            v-bind="field"
+            v-model="scale"
+            inputmode="decimal"
+            autocomplete="off"
+            placeholder="1"
+          />
+        </FormField>
+        <!-- inputmode yok: iPhone'un sayı klavyesinde eksi işareti bulunmaz -->
+        <FormField v-slot="field" label="Ekle" :error="errors.offset">
+          <InputText v-bind="field" v-model="offset" autocomplete="off" placeholder="0" />
+        </FormField>
+      </div>
       <!-- disabled="false": düğme çalışırken de klavye odağını kaybetmez -->
       <Button
         :label="busy ? 'Okunuyor' : 'Değeri oku'"
@@ -235,6 +275,7 @@ watch([offer, keepable], async () => {
         :target="done.target"
         :result="done.reading.access"
         :read="done.reading.read"
+        :computed="done.reading.computed"
         :worked="hasAnswered(device) && done.target.unitId === device.target.unitId"
       />
       <div v-if="offer" class="offer">

@@ -299,6 +299,13 @@ class DeviceApiTest {
         send(post("/api/read"), read(502, ", \"modbus\": {\"registerType\": \"COIL\", \"registerAddress\": 65536}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fields.registerAddress").value("Register adresi 0 ile 65535 arasında olmalı"));
+        String numbers = """
+                , "scale": 0, "offset": 0.0000000001,
+                 "modbus": {"registerType": "COIL", "registerAddress": 1}""";
+        send(post("/api/read"), read(502, numbers))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields.scale").value("Çarpan 0 olamaz"))
+                .andExpect(jsonPath("$.fields.offset").value("Eklenecek sayı çok uzun"));
         send(
                         post("/api/read"),
                         """
