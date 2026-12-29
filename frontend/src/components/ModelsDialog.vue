@@ -20,8 +20,9 @@ import {
   toDraft,
   toInput,
   type ModelDraft,
+  type PointDraft,
 } from "../models";
-import { FORMATS, isBit, REGISTER_TYPES } from "../reading";
+import { FORMATS, hasOrder, isBit, ORDERS, REGISTER_TYPES } from "../reading";
 import { useDevices, useModels } from "../store";
 import Choice from "./Choice.vue";
 import FormField from "./FormField.vue";
@@ -65,6 +66,8 @@ const title = computed(() => {
   if (!draft.value) return "Cihaz modelleri";
   return draft.value.id === undefined ? "Model ekle" : "Modeli düzenle";
 });
+
+const ordered = ({ registerType, format }: PointDraft) => hasOrder(registerType, format);
 
 /** Kullanılan modelin protokolü değişemez: yazdıkları boşa gitmesin diye baştan kapalıdır. */
 const inUse = computed(() => (draft.value?.id === undefined ? 0 : users(draft.value.id)));
@@ -296,6 +299,10 @@ function askRemove({ id, name }: DeviceModel) {
               placeholder="1"
             />
           </FormField>
+          <!-- inputmode yok: iPhone'un sayı klavyesinde eksi işareti bulunmaz -->
+          <FormField v-slot="field" label="Ekle" :error="errors[`points[${i}].offset`]">
+            <InputText v-bind="field" v-model="point.offset" autocomplete="off" placeholder="0" />
+          </FormField>
         </div>
         <div v-if="draft.kind === 'MODBUS'" class="field-row places">
           <FormField v-slot="field" label="Register tipi">
@@ -319,6 +326,16 @@ function askRemove({ id, name }: DeviceModel) {
           <div v-else class="field bit">
             <span class="field-label">Veri tipi</span>
             <span class="soft">0 ya da 1</span>
+          </div>
+          <FormField v-if="ordered(point)" v-slot="field" label="Register sırası" class="order">
+            <Choice
+              v-model="point.order"
+              :options="ORDERS"
+              :labelledby="field['aria-labelledby']"
+            />
+          </FormField>
+          <div v-else-if="i === 0 && draft.points.some(ordered)" class="field bit order">
+            <span class="field-label">Register sırası</span>
           </div>
         </div>
         <FormField v-else v-slot="field" label="OID" :error="errors[`points[${i}].oid`]">
@@ -356,9 +373,13 @@ function askRemove({ id, name }: DeviceModel) {
         @click="addPoint"
       />
       <p class="field-hint">
-        Cihazdan gelen sayı çarpanla çarpılır: 222 gelir, çarpan 0,1 ise 22,2 yazar.
+        Cihazdan gelen sayı önce çarpılır, sonra eklenir: 722 gelir, çarpan 0,1 ve ekle -50 ise 22,2
+        yazar.
         <template v-if="draft.kind === 'MODBUS'">
           Adres 0'dan başlar: belgedeki 40001, Holding register 0'dır.
+          <template v-if="draft.points.some(ordered)">
+            32 bitlik sayı saçma çıkarsa register sırasını CDAB yap.
+          </template>
         </template>
       </p>
     </form>

@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import type { ReadOutcome, Result, Target } from "../api";
 import { explain } from "../diagnosis";
+import { readingText } from "../models";
 import { explainRead, valueDetail, valueHint, valueText } from "../reading";
 import { clock, latency } from "../status";
 import CheckList from "./CheckList.vue";
@@ -10,12 +11,14 @@ import ConnectionPath from "./ConnectionPath.vue";
 /**
  * Bir denemenin sonucu: ne oldu, büyük ihtimalle neden, nelere bakmalı?
  * Okuma testinde read de verilir. null ise erişim tamam olmadığı için okumaya geçilmemiştir.
+ * computed: çarpan ve ekleme uygulanmış sayı, yoksa null
  * worked: cihaz bu ayarla daha önce cevap verdi.
  */
 const props = defineProps<{
   target: Target;
   result: Result;
   read?: ReadOutcome | null;
+  computed?: string | null;
   worked?: boolean;
 }>();
 
@@ -25,6 +28,9 @@ const diagnosis = computed(() =>
     ? explainRead(props.target, props.read.failure)
     : explain(props.target, props.result, props.worked),
 );
+const text = computed(() =>
+  props.read ? readingText({ read: props.read, computed: props.computed ?? null }) : "",
+);
 const detail = computed(() => props.read?.detail ?? props.result.detail);
 </script>
 
@@ -33,9 +39,8 @@ const detail = computed(() => props.read?.detail ?? props.result.detail);
     <ConnectionPath v-if="read === undefined" :target="target" :result="result" />
     <div v-if="read && !read.failure">
       <strong class="is-ok">Değer okundu</strong>
-      <p class="value" :class="{ 'value-long': valueText(read).length > 12 }">
-        {{ valueText(read) }}
-      </p>
+      <p class="value" :class="{ 'value-long': text.length > 12 }">{{ text }}</p>
+      <p v-if="props.computed">Cihazdan gelen sayı {{ valueText(read) }}.</p>
       <p>Cevap süresi {{ latency(read.latencyMs) }}.</p>
       <p class="soft">{{ valueDetail(read) }}</p>
       <p v-if="valueHint(read)" class="soft">{{ valueHint(read) }}</p>
