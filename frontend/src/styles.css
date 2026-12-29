@@ -1487,8 +1487,8 @@ button.row {
   }
   .point {
     grid-template-columns:
-      minmax(0, 1.05fr) 60px 66px 66px minmax(0, 1.2fr) 72px minmax(0, 1.35fr)
-      84px 40px;
+      minmax(0, 0.95fr) 60px 62px 74px minmax(0, 1.2fr) 72px minmax(0, 1.35fr)
+      94px 40px;
     gap: 0 8px;
     padding: 0;
     border: 0;

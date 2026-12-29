@@ -637,7 +637,7 @@ test("ters sırayla gelen sayı sıra seçilince düzelir, modele de öyle yazı
   await test.getByRole("button", { name: "Bunu her kontrolde oku" }).click();
   const form = page.getByRole("dialog");
   await expect(form.getByRole("combobox", { name: "Register sırası" })).toHaveText("CDAB");
-  await expect(form.getByLabel("Ekle")).toHaveValue("-1000");
+  await expect(form.getByLabel("Ekle", { exact: true })).toHaveValue("-1000");
   await form.getByLabel("Modelin adı").fill("Deneme ters modeli");
   await form.getByLabel("Ad", { exact: true }).fill("Gerilim");
   await form.getByRole("button", { name: "Kaydet" }).click();

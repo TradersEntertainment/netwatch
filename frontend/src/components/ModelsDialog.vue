@@ -373,13 +373,10 @@ function askRemove({ id, name }: DeviceModel) {
         @click="addPoint"
       />
       <p class="field-hint">
-        Cihazdan gelen sayı önce çarpılır, sonra eklenir: 722 gelir, çarpan 0,1 ve ekle -50 ise 22,2
-        yazar.
+        Sonuç = gelen × çarpan + ekle.
         <template v-if="draft.kind === 'MODBUS'">
           Adres 0'dan başlar: belgedeki 40001, Holding register 0'dır.
-          <template v-if="draft.points.some(ordered)">
-            32 bitlik sayı saçma çıkarsa register sırasını CDAB yap.
-          </template>
+          <template v-if="draft.points.some(ordered)"> Sayı saçmaysa sırayı CDAB yap. </template>
         </template>
       </p>
     </form>

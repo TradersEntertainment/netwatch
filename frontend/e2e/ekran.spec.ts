@@ -71,7 +71,7 @@ test("yanlış ve doğru register sırasının ekran görüntüleri", async ({ p
 
   await values.getByRole("button", { name: "Modeli düzenle" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
-  await page.getByRole("dialog").getByLabel("Ekle").first().fill("-5");
+  await page.getByRole("dialog").getByLabel("Ekle", { exact: true }).first().fill("-5");
   for (const [width, height] of [
     [1440, 900],
     [1024, 768],
