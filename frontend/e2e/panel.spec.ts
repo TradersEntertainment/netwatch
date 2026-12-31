@@ -515,6 +515,37 @@ test("doğru ayar bulunamazsa nelere bakıldığı yazar", async ({ page, reques
   );
 });
 
+test("community yazıldıktan sonra görünmez, cihaz onunla çalışır", async ({ page, request }) => {
+  const target = { address: SNMP, protocol: "SNMP_V2C", port: 1161, timeoutMs: 500 };
+  const input = { name: "Deneme gizli", intervalSeconds: 3600, enabled: true };
+  const wrong = { ...input, target: { ...target, community: "deneme-yanlis" } };
+  const id = await create(request, "/api/devices", wrong);
+  expect(await (await request.get("/api/devices")).text()).not.toContain("deneme-yanlis");
+
+  await page.goto(`/#cihaz-${id}`);
+  await page.getByRole("button", { name: "Düzenle", exact: true }).click();
+  const form = page.getByRole("dialog");
+  const community = form.getByLabel("Community");
+  await expect(community).toHaveValue("");
+  await form.getByRole("button", { name: "Bağlantıyı dene" }).click();
+  await expect(form.getByText("Ağ tamam ama SNMP cevap vermiyor")).toBeVisible(); // kayıtlı olan denendi
+  await community.fill("public");
+  await form.getByRole("button", { name: "Kaydet" }).click();
+  await expect(form).toBeHidden();
+  await expect(row(page, "Deneme gizli")).toContainText("Çalışıyor");
+
+  // Community'ye dokunmadan ad değişir, cihaz çalışmaya ve okunmaya devam eder
+  await page.getByRole("button", { name: "Düzenle", exact: true }).click();
+  await expect(community).toHaveValue("");
+  await form.getByLabel("Ad", { exact: true }).fill("Deneme gizli 2");
+  await form.getByRole("button", { name: "Kaydet" }).click();
+  await expect(form).toBeHidden();
+  await expect(row(page, "Deneme gizli 2")).toContainText("Çalışıyor");
+  const readTest = page.getByRole("region", { name: "Okuma testi" });
+  await readTest.getByRole("button", { name: "Değeri oku" }).click();
+  await expect(readTest.getByText("Değer okundu")).toBeVisible();
+});
+
 test("SNMP cihazında ayar aranmaz, community tahmin edilmez", async ({ page }) => {
   await page.goto("/");
   await row(page, "Örnek: yanlış community").click();

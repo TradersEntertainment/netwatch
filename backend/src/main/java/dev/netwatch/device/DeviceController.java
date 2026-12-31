@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -58,15 +59,15 @@ class DeviceController {
         return service.check(id);
     }
 
-    /** Adres, port ve protokolü kaydetmeden dener. */
+    /** Adres, port ve protokolü kaydetmeden dener. deviceId verilirse yazılmayan community o cihazınkidir. */
     @PostMapping("/check")
-    ResultView tryOut(@Valid @RequestBody TargetRequest target) {
-        return service.tryOut(target);
+    ResultView tryOut(@Valid @RequestBody TargetRequest target, @RequestParam(required = false) Long deviceId) {
+        return service.tryOut(target, deviceId);
     }
 
     /** Okuma testi: erişim tamamsa tek bir değer okur, kaydetmez. */
     @PostMapping("/read")
-    ReadView read(@Valid @RequestBody ReadRequest request) {
-        return service.read(request);
+    ReadView read(@Valid @RequestBody ReadRequest request, @RequestParam(required = false) Long deviceId) {
+        return service.read(request, deviceId);
     }
 }

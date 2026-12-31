@@ -12,6 +12,7 @@ export type Reason =
   | "PROTOCOL_ERROR"
   | "GATEWAY_TARGET"
   | "DEVICE_ERROR"
+  | "COMMUNITY_UNREADABLE"
   | "CHECK_FAILED";
 
 /** Neye bakılacak? Protokolün kullanmadığı alanlar boştur. */
@@ -20,7 +21,8 @@ export interface Target {
   protocol: Protocol;
   port: number | null;
   unitId: number | null;
-  community: string | null;
+  /** Yalnızca yazılınca gider. Kayıtlı community bir paroladır, sunucu onu geri yollamaz. */
+  community?: string | null;
   timeoutMs: number | null;
 }
 
@@ -160,8 +162,9 @@ export const checkDevice = (id: number) =>
   http.post<Device>(`/devices/${id}/check`, undefined, patient).then((r) => r.data);
 export const lastResults = (id: number) =>
   http.get<Result[]>(`/devices/${id}/results`).then((r) => r.data);
-export const tryTarget = (target: Target) =>
-  http.post<Result>("/check", target, patient).then((r) => r.data);
+/** deviceId: community yazılmadıysa kayıtlısı kullanılacak cihaz */
+export const tryTarget = (target: Target, deviceId?: number) =>
+  http.post<Result>("/check", target, { ...patient, params: { deviceId } }).then((r) => r.data);
 
 export const listModels = () => http.get<DeviceModel[]>("/models").then((r) => r.data);
 export const createModel = (input: ModelInput) =>
@@ -170,8 +173,8 @@ export const updateModel = (id: number, input: ModelInput) =>
   http.put<DeviceModel>(`/models/${id}`, input).then((r) => r.data);
 export const deleteModel = (id: number) => http.delete(`/models/${id}`);
 
-export const readValue = (input: ReadInput) =>
-  http.post<Reading>("/read", input, patient).then((r) => r.data);
+export const readValue = (input: ReadInput, deviceId: number) =>
+  http.post<Reading>("/read", input, { ...patient, params: { deviceId } }).then((r) => r.data);
 
 /** Sunucunun hatası: genel mesaj ve alan alan açıklamalar. */
 export function readError(error: unknown): { message: string; fields: Record<string, string> } {

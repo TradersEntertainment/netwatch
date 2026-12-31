@@ -232,6 +232,22 @@ cihazda, soruları tek tek ve ara vererek dener:
 - SNMP'de arama yoktur: community bir paroladır, tahmin edilmez.
 - RTU over TCP ve şifreli Modbus (802) denenmez, NetWatch onları konuşmaz.
 
+### Community nasıl saklanır?
+
+SNMP community'si bir paroladır. Yazdıktan sonra panelde ve API'de bir daha görünmez, veritabanında
+şifreli durur (AES-256-GCM).
+
+- Cihazı düzenlerken community kutusunu boş bırakırsan kayıtlı olan kalır. Değiştirmek için yenisini yaz.
+- Adres ya da port değişirse community yeniden sorulur. Yoksa cihazın adresini kendi bilgisayarı yapan
+  biri, gelen sorudan parolayı okurdu.
+- Şifreyi açan anahtar ilk açılışta kendiliğinden oluşur ve veritabanından ayrı durur: Docker'da `key`
+  biriminde, Docker'sız kurulumda kullanıcı klasöründeki `.netwatch/community.key` dosyasında.
+  `NETWATCH_KEY_FILE` ile yeri değişir. Veritabanını yedekliyorsan bu dosyayı da ayrı bir yere yedekle.
+- Anahtar kaybolursa SNMP cihazlarında "Kayıtlı community açılamadı" yazar, community'lerini yeniden
+  yazman yeter. Öbür cihazlar etkilenmez.
+- Eski sürümün açık yazdığı community'ler yeni sürüm ilk açılınca kendiliğinden şifrelenir. Ondan
+  sonra eski sürüme dönersen SNMP cihazlarının community'sini yeniden yazman gerekir.
+
 ### Ne zaman "Erişilemiyor" der?
 
 Bir hata hemen alarm değildir. Durum, arka arkaya 3 hatadan sonra **Erişilemiyor** olur, araya giren
@@ -261,7 +277,7 @@ flowchart LR
 
 | Tablo | İçinde ne var? |
 |---|---|
-| `device` | Cihazın adresi, protokolü, SNMP sürümü, community'si, modeli, son durumu, son cevap verdiği an, son kopmanın ilk hatası ve son okunan değerleri |
+| `device` | Cihazın adresi, protokolü, SNMP sürümü, şifreli community'si, modeli, son durumu, son cevap verdiği an, son kopmanın ilk hatası ve son okunan değerleri |
 | `device_model` | Modelin adı ve türü (Modbus ya da SNMP) |
 | `model_point` | Modelin okunacak değerleri: ad, birim, çarpan, ekleme, register ve sırası ya da OID |
 | `check_result` | Son 30 günün kontrol sonuçları |
@@ -306,7 +322,8 @@ j2mod 3.0.0, SNMP4J. Tabloları Flyway kurar.
 ## Bilinen sınırlar
 
 - **Giriş ekranı yok.** Bu yüzden panel yalnızca aynı bilgisayardan açılır. Ağa açma.
-- Community veritabanında açık durur ve panelde görünür.
+- Community şifreli saklanır ama SNMP v1 ve v2c onu ağda açık yollar. Ağı dinleyen okuyabilir.
+- NetWatch'ın çalıştığı bilgisayara giren, anahtarı da veritabanını da alıp community'leri açabilir.
 - Değerlerin yalnızca sonuncusu saklanır. Geçmişi ve grafiği yok, değere göre alarm da yok.
 - SNMP v3 yok.
 - Ortak sebep IPv4 adresinin ilk üç sayısını ağ sayar, gerçek ağ daha küçük ya da daha büyük
@@ -352,6 +369,7 @@ npm run dev
 
 Panel http://localhost:5173 adresinde açılır. Simülatörlerin adresi bu durumda `127.0.0.1` olur.
 Docker'daki denemeden kalan örnek cihazlar Windows'ta **Erişilemiyor** görünür, adreslerini değiştir.
+Docker'sız çalışan uygulamanın anahtarı ayrıdır, Docker'da kaydedilen community'leri açamaz.
 
 PowerShell "running scripts is disabled" derse `npm` yerine `npm.cmd` yaz.
 

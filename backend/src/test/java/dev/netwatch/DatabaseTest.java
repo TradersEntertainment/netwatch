@@ -12,7 +12,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 
 /** Uygulamanın tamamını gerçek bir PostgreSQL ile açar. Docker'ın çalışıyor olması gerekir. */
 @Retention(RetentionPolicy.RUNTIME)
-@SpringBootTest(properties = "netwatch.monitor-enabled=false")
+@SpringBootTest(properties = {"netwatch.monitor-enabled=false", "netwatch.key-file=target/test.key"})
 @AutoConfigureMockMvc
 @Import(DatabaseTest.Postgres.class)
 public @interface DatabaseTest {

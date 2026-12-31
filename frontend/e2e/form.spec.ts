@@ -180,6 +180,36 @@ test("daha önce çalışan ayarla deneme tutmazsa ayar suçlanmaz, ayar değiş
   await expect(form.getByText("Önce bunu kontrol et.")).toBeVisible();
 });
 
+test("kayıtlı community gösterilmez, yazılmazsa da yollanmaz", async ({ page }) => {
+  const target = { ...pump.target, protocol: "SNMP_V2C", port: 161, unitId: null! };
+  delete (target as Partial<typeof target>).community; // sunucu bu alanı hiç yollamaz
+  await open(page, { device: { ...pump, target, last: { ...silent, reason: "TIMEOUT" } } });
+  const form = await edit(page);
+  const community = form.getByLabel("Community");
+  await expect(community).toHaveValue("");
+  await expect(community).toHaveAttribute("placeholder", "Kayıtlı");
+  await expect(community).toHaveAccessibleDescription("Boş bırakırsan değişmez.");
+
+  const sent = async (button: string) => {
+    const request = page.waitForRequest((one) => one.method() !== "GET");
+    await form.getByRole("button", { name: button }).click();
+    return request;
+  };
+  let request = await sent("Bağlantıyı dene");
+  expect(new URL(request.url()).searchParams.get("deviceId")).toBe("1");
+  expect(request.postDataJSON().community).toBeNull();
+
+  await form.getByLabel("IP adresi").fill("192.0.2.51");
+  await expect(community).toHaveAccessibleDescription("Adres ya da port değişti, yeniden yaz.");
+  await expect(community).not.toHaveAttribute("placeholder");
+  await community.fill("yeni-ad");
+  request = await sent("Kaydet");
+  expect(request.postDataJSON().target).toMatchObject({
+    address: "192.0.2.51",
+    community: "yeni-ad",
+  });
+});
+
 test("telefonda düzenlemek klavyeyi kendiliğinden açmaz", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, { device: { ...pump, state: "OK", lastAnsweredAt: checkedAt } });

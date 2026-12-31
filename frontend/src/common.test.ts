@@ -342,6 +342,14 @@ test("izlenmeyen ve NetWatch'ın bakamadığı cihaz kanıt sayılmaz", () => {
   assert.equal(only([...some, ...others]).key, "hepsi");
 });
 
+test("community'si açılamayan cihazlar için ağ suçlanmaz", () => {
+  const unread = ["10.20.3.11", "10.20.3.12", "10.20.3.13"].map((place) =>
+    fell(place, "COMMUNITY_UNREADABLE", {}, snmp),
+  );
+  assert.deepEqual(causes([elsewhere, ...unread]), []);
+  assert.deepEqual(causes(unread), []);
+});
+
 test("IPv6 adresinin ve makine adının ağı uydurulmaz", () => {
   const places = ["fe80--11", "plc1.tesis", "plc2.tesis"].map((place) => fell(place));
   places[0].target.address = "fe80::11";

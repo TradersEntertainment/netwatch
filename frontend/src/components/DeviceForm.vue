@@ -92,7 +92,7 @@ watch(visible, (open) => {
       target: {
         ...target,
         unitId: target.unitId ?? 1,
-        community: target.community ?? "public",
+        community: isSnmp(target.protocol) ? "" : "public", // kayıtlısı gelmez, boş kalırsa değişmez
       },
       modelId,
       intervalSeconds,
@@ -166,17 +166,28 @@ function target(): Target {
     ...all,
     port: all.protocol === "PING" ? null : all.port,
     unitId: all.protocol === "MODBUS_TCP" ? all.unitId : null,
-    community: isSnmp(all.protocol) ? all.community : null,
+    community: (isSnmp(all.protocol) && all.community?.trim() && all.community) || null,
   };
 }
 
 /** Bekleme süresi dışında aynıysa soru aynı yere gider. Sunucu da böyle sayar. */
-const place = (target?: Target) => JSON.stringify({ ...target, timeoutMs: 0 });
+const place = (target?: Target) =>
+  JSON.stringify({ ...target, community: target?.community ?? undefined, timeoutMs: 0 });
 
 /** Kutulardaki ayar düzenlenen cihazın kayıtlı ayarıysa o cihaz */
 const saved = computed(() =>
   place(target()) === place(props.device?.target) ? props.device : undefined,
 );
+/** Kayıtlı community yalnızca kayıtlı adrese yollanır. Sunucu da böyle sayar. */
+const communityNote = computed(() => {
+  const { device } = props;
+  if (!device || !isSnmp(device.target.protocol)) return {};
+  const { address, port } = form.value.target;
+  const same = address.trim() === device.target.address && port === device.target.port;
+  return same
+    ? { hint: "Boş bırakırsan değişmez.", placeholder: "Kayıtlı" }
+    : { hint: "Adres ya da port değişti, yeniden yaz." };
+});
 const worked = computed(() => saved.value !== undefined && hasAnswered(saved.value));
 
 /**
@@ -226,7 +237,7 @@ const attempt = () =>
   run("try", async (current) => {
     tried.value = undefined;
     const asked = target();
-    const result = await tryTarget(asked);
+    const result = await tryTarget(asked, props.device?.id);
     if (!current()) return;
     // Cevap beklerken form değiştiyse sonuç artık ekrandaki adrese ait değil
     if (JSON.stringify(asked) !== JSON.stringify(target())) return;
@@ -330,12 +341,14 @@ const save = () =>
             v-if="isSnmp(protocol)"
             v-slot="field"
             label="Community"
+            :hint="communityNote.hint"
             v-bind="note('community')"
           >
             <InputText
               v-bind="field"
               v-model="form.target.community"
               class="mono"
+              :placeholder="communityNote.placeholder"
               :autofocus="suspect === 'community'"
               autocomplete="off"
               autocapitalize="none"

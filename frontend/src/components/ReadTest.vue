@@ -113,7 +113,7 @@ async function read() {
   busy.value = true;
   const asked = input.value;
   try {
-    const reading = await readValue(asked);
+    const reading = await readValue(asked, props.device.id);
     // Cevap beklerken form değiştiyse sonuç artık ekrandaki yere ait değil
     if (JSON.stringify(asked) !== JSON.stringify(input.value)) return;
     done.value = { target: asked.target, reading };

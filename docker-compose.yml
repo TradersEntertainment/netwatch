@@ -32,6 +32,7 @@ services:
       NETWATCH_DB_URL: jdbc:postgresql://db:5432/netwatch
       NETWATCH_SAMPLE_DEVICES: "true" # boş veritabanına örnek cihazları ekler
     ports: ["127.0.0.1:8090:8090"]
+    volumes: [key:/var/lib/netwatch] # community'leri şifreleyen anahtar, veritabanıyla aynı yerde durmaz
     networks: [default, devices]
     depends_on:
       db: { condition: service_healthy }
@@ -55,6 +56,7 @@ services:
 
 volumes:
   db:
+  key:
 
 networks:
   # Sanal cihazların ağı. Adresler gerçek ağlarda kullanılmayan örnek aralıktandır (RFC 5737).

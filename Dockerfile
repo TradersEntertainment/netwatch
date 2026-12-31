@@ -16,8 +16,10 @@ COPY --from=web /web/dist src/main/resources/static
 RUN mvn -B -q package -DskipTests
 
 FROM eclipse-temurin:17-jre-alpine
-RUN adduser -D netwatch
+# Community'leri şifreleyen anahtar veritabanından ayrı, bu klasörde durur
+RUN adduser -D netwatch && install -d -m 700 -o netwatch -g netwatch /var/lib/netwatch
 USER netwatch
+ENV NETWATCH_KEY_FILE=/var/lib/netwatch/community.key
 COPY --from=app /app/target/netwatch.jar /netwatch.jar
 # Konteynerin dışından ulaşılsın. Ağa açılıp açılmayacağına docker-compose.yml karar verir.
 ENV NETWATCH_ADDRESS=0.0.0.0
