@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Device, DeviceModel, PointValue } from "./api.ts";
+import type { Device, DeviceModel, PointValue, ReadOutcome } from "./api.ts";
 import {
   blankPoint,
   draftErrors,
   draftFrom,
   modelKind,
-  parseScale,
+  parseNumber,
   pointText,
   pointTitle,
+  readingText,
   toDraft,
   toInput,
   unreadText,
@@ -61,12 +62,12 @@ test("okunamayan değer listede adıyla ve sebebiyle yazar", () => {
 });
 
 test("çarpan virgülle de noktayla da yazılır", () => {
-  assert.equal(parseScale("0,1"), 0.1);
-  assert.equal(parseScale(" 0.01 "), 0.01);
-  assert.equal(parseScale("-10"), -10);
-  assert.equal(parseScale(""), null);
+  assert.equal(parseNumber("0,1"), 0.1);
+  assert.equal(parseNumber(" 0.01 "), 0.01);
+  assert.equal(parseNumber("-10"), -10);
+  assert.equal(parseNumber(""), null);
   for (const wrong of ["on", "1,2,3", "1e5", ",", "0x10"])
-    assert.ok(Number.isNaN(parseScale(wrong)));
+    assert.ok(Number.isNaN(parseNumber(wrong)));
 });
 
 test("bin mi ondalık mı belli olmayan çarpan kaydedilmez", () => {
@@ -83,10 +84,10 @@ test("bin mi ondalık mı belli olmayan çarpan kaydedilmez", () => {
 
 test("çok küçük çarpan forma geri düz yazılır", () => {
   for (const scale of [1e-7, 1.25e-7, 1e-9, 1000, 0.1, -2.5]) {
-    const points = [{ name: "Enerji", unit: null, scale, snmp: { oid: "1.3" } }];
+    const points = [{ name: "Enerji", unit: null, scale, offset: null, snmp: { oid: "1.3" } }];
     const draft = toDraft({ id: 1, name: "Sayaç", kind: "SNMP", points });
     assert.deepEqual(draftErrors(draft), {});
-    assert.equal(parseScale(draft.points[0].scale), scale);
+    assert.equal(parseNumber(draft.points[0].scale), scale);
   }
 });
 
@@ -100,23 +101,32 @@ test("model forma ve formdan geri aynı kalır", () => {
         name: "Sıcaklık",
         unit: "°C",
         scale: 0.1,
-        modbus: { registerType: "INPUT_REGISTER", registerAddress: 0, format: "INT16" },
+        offset: -40.5,
+        modbus: {
+          registerType: "INPUT_REGISTER",
+          registerAddress: 0,
+          format: "INT16",
+          order: null,
+        },
       },
       {
         name: "Kapı",
         unit: null,
         scale: 1,
-        modbus: { registerType: "COIL", registerAddress: 3, format: "UINT16" },
+        offset: 0,
+        modbus: { registerType: "COIL", registerAddress: 3, format: "UINT16", order: null },
       },
     ],
   };
   const draft = toDraft(model);
   assert.equal(draft.points[0].scale, "0,1");
+  assert.equal(draft.points[0].offset, "-40,5");
   assert.equal(draft.points[1].scale, "");
+  assert.equal(draft.points[1].offset, "");
   const { id: _, ...input } = model;
   assert.deepEqual(toInput(draft), {
     ...input,
-    points: [model.points[0], { ...model.points[1], scale: null }], // boş çarpan 1 sayılır
+    points: [model.points[0], { ...model.points[1], scale: null, offset: null }], // boş çarpan 1, ekleme 0 sayılır
   });
 });
 
@@ -124,11 +134,32 @@ test("yanlış çarpan satırında söylenir, yeni değer öncekinin tipiyle ba�
   const draft = toDraft();
   draft.points[0].registerType = "INPUT_REGISTER";
   draft.points[0].format = "FLOAT32";
+  draft.points[0].order = "DCBA";
   draft.points.push(blankPoint(draft.points[0]));
   assert.equal(draft.points[1].format, "FLOAT32");
+  assert.equal(draft.points[1].order, "DCBA");
   assert.deepEqual(draftErrors(draft), {});
   draft.points[1].scale = "çok";
-  assert.deepEqual(Object.keys(draftErrors(draft)), ["points[1].scale"]);
+  draft.points[1].offset = "1.000";
+  assert.deepEqual(Object.keys(draftErrors(draft)), ["points[1].scale", "points[1].offset"]);
+});
+
+test("register sırası yalnızca 32 bitlik register'da gönderilir", () => {
+  const draft = toDraft();
+  const sent = () => toInput(draft).points[0].modbus!.order;
+  Object.assign(draft.points[0], { order: "CDAB", format: "UINT32" });
+  assert.equal(sent(), "CDAB");
+  draft.points[0].format = "INT16";
+  assert.equal(sent(), null);
+  Object.assign(draft.points[0], { format: "UINT32", registerType: "COIL" });
+  assert.equal(sent(), null);
+});
+
+test("okuma testinde çarpan ve ekleme yazıldıysa hesaplanan sayı görünür", () => {
+  const read = { value: "1234.5", type: "FLOAT32" } as ReadOutcome;
+  assert.equal(readingText({ read, computed: null }), "1234,5");
+  assert.equal(readingText({ read, computed: "23" }), "23");
+  assert.equal(readingText({ read, computed: "-1000.25" }), "-1.000,25");
 });
 
 test("okuma testinde okunan yer yeni modelin ilk değeri olur", () => {
@@ -136,20 +167,21 @@ test("okuma testinde okunan yer yeni modelin ilk değeri olur", () => {
     registerType: "INPUT_REGISTER",
     registerAddress: 108,
     format: "FLOAT32",
+    order: "CDAB",
   } as const;
-  const draft = draftFrom("Kazan analizörü", { modbus });
+  const draft = draftFrom("Kazan analizörü", { modbus, scale: 0.1, offset: -5 });
   assert.equal(draft.id, undefined);
   assert.deepEqual(toInput(draft), {
     name: "Kazan analizörü",
     kind: "MODBUS",
-    points: [{ name: "", unit: null, scale: null, modbus }],
+    points: [{ name: "", unit: null, scale: 0.1, offset: -5, modbus }],
   });
 
   const snmp = { oid: "1.3.6.1.2.1.1.5.0" };
-  assert.deepEqual(toInput(draftFrom("Anahtar", { snmp })), {
+  assert.deepEqual(toInput(draftFrom("Anahtar", { snmp, scale: null, offset: null })), {
     name: "Anahtar",
     kind: "SNMP",
-    points: [{ name: "", unit: null, scale: null, snmp }],
+    points: [{ name: "", unit: null, scale: null, offset: null, snmp }],
   });
 });
 

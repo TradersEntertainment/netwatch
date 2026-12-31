@@ -31,7 +31,7 @@ test("ham değer yalnızca register okurken yazılır", () => {
 });
 
 test("yanlış tip ihtimali yalnızca 32 bitlik register'da söylenir", () => {
-  assert.match(valueHint({ type: "FLOAT32" }) ?? "", /farklı olabilir.*ABCD/);
+  assert.match(valueHint({ type: "FLOAT32" }) ?? "", /farklı olabilir.*CDAB/);
   assert.equal(valueHint({ type: "UINT16" }), undefined);
   assert.equal(valueHint({ type: "Integer32" }), undefined); // SNMP türünü kendisi söyler
 });

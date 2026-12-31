@@ -33,5 +33,7 @@ management:
 netwatch:
   # Boş veritabanına simülatörleri gösteren örnek cihazları ekler
   sample-devices: ${NETWATCH_SAMPLE_DEVICES:false}
+  # SNMP community'lerini şifreleyen anahtar. Yoksa ilk açılışta oluşur, veritabanından ayrı durur.
+  key-file: ${NETWATCH_KEY_FILE:${user.home}/.netwatch/community.key}
   # Cihazların düzenli kontrolü. Testlerde kapatılır.
   monitor-enabled: true

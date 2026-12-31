@@ -9,7 +9,7 @@ import java.util.Locale;
  * @param address   IP adresi ya da makine adı
  * @param port      ping için null
  * @param unitId    Modbus birim numarası (Slave ID), diğer protokollerde null
- * @param community SNMP topluluk adı, diğer protokollerde null
+ * @param community SNMP topluluk adı. Diğer protokollerde ve kayıtlısının şifresi açılamayınca null
  * @param timeout   her adım için beklenecek en uzun süre
  */
 public record CheckTarget(
@@ -23,6 +23,12 @@ public record CheckTarget(
     public boolean sameSource(CheckTarget other) {
         return equals(new CheckTarget(
                 other.address, other.protocol, other.port, other.unitId, other.community, timeout));
+    }
+
+    /** Topluluk adı bir paroladır, kayda yanlışlıkla yazılmasın. */
+    @Override
+    public String toString() {
+        return protocol + " " + address + (port == null ? "" : ":" + port);
     }
 
     /** TCP hattı: adres ve port. Ping ve SNMP bağlantı kurmaz, onlarda null. */

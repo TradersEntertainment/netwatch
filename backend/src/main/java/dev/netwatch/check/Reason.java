@@ -20,6 +20,8 @@ public enum Reason {
     GATEWAY_TARGET,
     /** Cihaz cevap verdi ve kendi arızasını bildirdi (Modbus hata kodu 4). */
     DEVICE_ERROR,
+    /** Cihazın kayıtlı community'sinin şifresi açılamadı, soru hiç sorulmadı. */
+    COMMUNITY_UNREADABLE,
     /** Kontrolü NetWatch yapamadı. Cihaz hakkında bir şey söylemez. */
     CHECK_FAILED
 }

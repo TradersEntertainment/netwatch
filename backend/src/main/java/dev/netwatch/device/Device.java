@@ -4,6 +4,7 @@ import dev.netwatch.check.CheckOutcome;
 import dev.netwatch.check.CheckTarget;
 import dev.netwatch.check.Protocol;
 import dev.netwatch.check.Reason;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -16,6 +17,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.IntStream;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -23,6 +25,9 @@ import org.hibernate.type.SqlTypes;
 /** İzlenen cihaz: adresi, protokolü, modeli ve son durumu. */
 @Entity
 public class Device {
+
+    /** Bu hatalarda cihaza soru sorulamamıştır, kopma sayılmazlar. */
+    private static final Set<Reason> OURS = Set.of(Reason.CHECK_FAILED, Reason.COMMUNITY_UNREADABLE);
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -36,7 +41,10 @@ public class Device {
 
     private Integer port;
     private Integer unitId;
-    private String community;
+
+    @Convert(converter = SecretConverter.class)
+    private Secret community;
+
     private int timeoutMs;
     private int intervalSeconds;
     private Integer latencyWarnMs;
@@ -68,25 +76,27 @@ public class Device {
 
     protected Device() {}
 
-    Device(DeviceRequest request, DeviceModel model, Instant now) {
-        apply(request, model, now);
+    Device(DeviceRequest request, Secret community, DeviceModel model, Instant now) {
+        apply(request, community, model, now);
     }
 
     /**
      * Ayarları değiştirir. Hedef değiştiyse eski durum artık geçersizdir. Son okunan değerler ancak
      * başka bir yerden okunacaksa silinir: susan cihazın bekleme süresini uzatan onları kaybetmez.
      * Son cevabın ve ilk hatanın saati de öyledir, yeni ayarın çalıştığını eski ayar kanıtlamaz.
+     *
+     * @param newCommunity yazılan ya da kayıtlı olan community, SNMP değilse null
      */
-    void apply(DeviceRequest request, DeviceModel newModel, Instant now) {
+    void apply(DeviceRequest request, Secret newCommunity, DeviceModel newModel, Instant now) {
         CheckTarget oldTarget = protocol == null ? null : target();
         Long oldModelId = getModelId();
-        CheckTarget target = request.target().toTarget();
+        CheckTarget target = request.target().toTarget(newCommunity);
         name = request.name().strip();
         address = target.address();
         protocol = target.protocol();
         port = target.port();
         unitId = target.unitId();
-        community = target.community();
+        community = newCommunity;
         timeoutMs = target.timeoutMs();
         intervalSeconds = request.intervalSeconds();
         latencyWarnMs = request.latencyWarnMs();
@@ -118,7 +128,8 @@ public class Device {
     }
 
     public CheckTarget target() {
-        return new CheckTarget(address, protocol, port, unitId, community, Duration.ofMillis(timeoutMs));
+        String plain = community == null ? null : community.plain();
+        return new CheckTarget(address, protocol, port, unitId, plain, Duration.ofMillis(timeoutMs));
     }
 
     public void record(CheckOutcome outcome, Instant now) {
@@ -128,7 +139,7 @@ public class Device {
         lastCheckedAt = now;
         if (outcome.readable()) { // kendi arızasını bildiren cihaz da cevap vermiştir
             lastAnsweredAt = now;
-        } else if (outcome.reason() != Reason.CHECK_FAILED && !silent()) {
+        } else if (!OURS.contains(outcome.reason()) && !silent()) {
             firstFailedAt = now;
         }
         lastLatencyMs = outcome.latencyMs();
@@ -211,7 +222,7 @@ public class Device {
         return unitId;
     }
 
-    public String getCommunity() {
+    Secret getCommunity() {
         return community;
     }
 

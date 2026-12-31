@@ -79,11 +79,11 @@ class SampleDevices implements ApplicationRunner {
 
     private static DeviceModelRequest.Point register(
             String name, String unit, BigDecimal scale, int address, ValueFormat format) {
-        ReadRequest.Modbus place = new ReadRequest.Modbus(RegisterType.INPUT_REGISTER, address, format);
-        return new DeviceModelRequest.Point(name, unit, scale, place, null);
+        ReadRequest.Modbus place = new ReadRequest.Modbus(RegisterType.INPUT_REGISTER, address, format, null);
+        return new DeviceModelRequest.Point(name, unit, scale, null, place, null);
     }
 
     private static DeviceModelRequest.Point oid(String name, String oid) {
-        return new DeviceModelRequest.Point(name, null, null, null, new ReadRequest.Snmp(oid));
+        return new DeviceModelRequest.Point(name, null, null, null, null, new ReadRequest.Snmp(oid));
     }
 }

@@ -67,7 +67,8 @@ export function failedStep({ reason, pingReplied }: Outcome): number {
 /** İlk hatada durulur, sonraki adımlara bakılmamıştır. */
 export function steps(target: Endpoint, result: Outcome | null): Step[] {
   const labels = stepLabels(target);
-  const unknown = !result || result.reason === "CHECK_FAILED";
+  const unknown =
+    !result || result.reason === "CHECK_FAILED" || result.reason === "COMMUNITY_UNREADABLE";
   const failed =
     unknown || !result.reason ? labels.length : Math.min(failedStep(result), labels.length - 1);
   return labels.map((label, i) => ({
@@ -296,6 +297,8 @@ function suspect(
     case "NO_RESPONSE":
     case "GATEWAY_TARGET":
       return "unitId";
+    case "COMMUNITY_UNREADABLE":
+      return "community";
     default:
       return undefined;
   }
@@ -342,6 +345,15 @@ const DIAGNOSES: Record<Exclude<Reason, "TIMEOUT" | "REFUSED">, Diagnosis> = {
     title: "Cihaz kendi arızasını bildiriyor",
     cause: "Ağda ve protokolde sorun yok. Cihaz soruyu aldı ama yerine getiremedi.",
     checks: ["Cihazın kendi ekranında ya da kaydında hata var mı?"],
+  },
+  COMMUNITY_UNREADABLE: {
+    title: "Kayıtlı community açılamadı",
+    cause:
+      "Sorun cihazda değil. NetWatch'ın anahtar dosyası değişmiş ya da silinmiş, bu yüzden cihaza soru sorulamadı.",
+    checks: [
+      "Cihazı düzenle, community'yi yeniden yaz.",
+      "Anahtar dosyasının yedeği var mı? Yerine koyup NetWatch'ı yeniden başlat.",
+    ],
   },
   CHECK_FAILED: {
     title: "Kontrol yapılamadı",

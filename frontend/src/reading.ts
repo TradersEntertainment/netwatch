@@ -1,6 +1,14 @@
 /** Okuma testinin metinleri: seçenekler, okunan değerin yazılışı, okunamadıysa teşhis. */
 
-import type { Protocol, ReadFailure, ReadOutcome, RegisterType, Target, ValueFormat } from "./api";
+import type {
+  Protocol,
+  ReadFailure,
+  ReadOutcome,
+  RegisterOrder,
+  RegisterType,
+  Target,
+  ValueFormat,
+} from "./api";
 import { explain, isSnmp, type Diagnosis } from "./diagnosis.ts";
 
 export const isReadable = (protocol: Protocol) => protocol === "MODBUS_TCP" || isSnmp(protocol);
@@ -27,6 +35,15 @@ export const FORMATS = Object.entries(FORMAT_LABEL).map(([value, label]) => ({
   label,
 }));
 
+/** Sıra yalnızca iki register'a yazılan sayılarda sorulur. */
+export const hasOrder = (type: RegisterType, format: ValueFormat) =>
+  !isBit(type) && format.endsWith("32");
+
+export const ORDERS = (["ABCD", "CDAB", "BADC", "DCBA"] satisfies RegisterOrder[]).map((value) => ({
+  value,
+  label: value,
+}));
+
 /** Türkçede nokta binlik ayracıdır: 230.551 yazısı iki yüz otuz bin diye okunabilir. */
 export function valueText({ value, type }: Pick<ReadOutcome, "value" | "type">): string {
   if (!value) return "(boş)";
@@ -42,7 +59,7 @@ export function valueDetail({ type, raw }: Pick<ReadOutcome, "type" | "raw">): s
 /** 32 bitlik sayılarda yanlış ayar hata vermez, yalnızca saçma bir sayı çıkar. */
 export function valueHint({ type }: Pick<ReadOutcome, "type">): string | undefined {
   if (!type?.endsWith("32") || !(type in FORMAT_LABEL)) return undefined;
-  return "Sayı saçma görünüyorsa veri tipi, adres ya da register sırası farklı olabilir. NetWatch sırayı ABCD sayar, CDAB kullanan cihazda sayı yanlış çıkar.";
+  return "Sayı saçma görünüyorsa veri tipi, adres ya da register sırası farklı olabilir. Önce sırayı CDAB yapıp yeniden oku.";
 }
 
 /** Cihaza erişildi ama değer okunamadı, neden? */

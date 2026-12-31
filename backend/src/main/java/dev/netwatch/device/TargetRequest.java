@@ -11,7 +11,11 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Duration;
 
-/** Formdan gelen hedef. Protokolün kullanmadığı alanlar yok sayılır. */
+/**
+ * Formdan gelen hedef. Protokolün kullanmadığı alanlar yok sayılır.
+ *
+ * @param community boşsa cihazın kayıtlı community'si kullanılır, kayıtlısı hiçbir zaman geri yollanmaz
+ */
 public record TargetRequest(
         @NotBlank(message = "Adres yaz")
                 @Size(max = 253, message = "Adres çok uzun")
@@ -43,14 +47,25 @@ public record TargetRequest(
         return protocol != Protocol.TCP || port != null;
     }
 
-    CheckTarget toTarget() {
+    boolean hasCommunity() {
+        return community != null && !community.isBlank();
+    }
+
+    /** @param secret sorulacak community: yazılan ya da kayıtlı olan */
+    CheckTarget toTarget(Secret secret) {
         boolean modbus = protocol == Protocol.MODBUS_TCP;
         return new CheckTarget(
                 address.strip(),
                 protocol,
                 protocol == Protocol.PING ? null : port != null ? port : protocol.defaultPort(),
                 modbus ? (unitId != null ? unitId : 1) : null,
-                protocol.isSnmp() ? (community != null && !community.isBlank() ? community : "public") : null,
+                secret != null ? secret.plain() : null,
                 Duration.ofMillis(timeoutMs != null ? timeoutMs : 3000));
+    }
+
+    /** Community bir paroladır, kayda yanlışlıkla yazılmasın. */
+    @Override
+    public String toString() {
+        return protocol + " " + address + (port == null ? "" : ":" + port);
     }
 }

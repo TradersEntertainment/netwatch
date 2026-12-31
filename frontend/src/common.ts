@@ -177,7 +177,10 @@ function groupBy(devices: Device[], keyOf: (device: Device) => string): [string,
  * çok bir gruptadır. Başka zaman susanlar gruba girmez, onların sebebi ayrıdır.
  */
 export function commonCauses(devices: Device[]): Common[] {
-  const watched = devices.filter(({ enabled }) => enabled);
+  // Community'si açılamayan cihaza hiç sorulmaz. Sebebi bellidir, ağla ilgisi yoktur.
+  const watched = devices.filter(
+    ({ enabled, last }) => enabled && last?.reason !== "COMMUNITY_UNREADABLE",
+  );
   // NetWatch'ın yapamadığı kontrol cihaz hakkında bir şey göstermez
   const checked = watched.filter(({ last }) => last && last.reason !== "CHECK_FAILED");
   /** Adresin herhangi bir porttan en son cevap verdiği an */

@@ -59,6 +59,9 @@ public class SnmpClient {
     }
 
     public Answer ask(InetAddress host, CheckTarget target, OID oid) throws IOException {
+        if (target.community() == null) {
+            return Answer.failed(CheckOutcome.failure(Reason.COMMUNITY_UNREADABLE, null));
+        }
         CommunityTarget<UdpAddress> agent =
                 new CommunityTarget<>(new UdpAddress(host, target.port()), new OctetString(target.community()));
         agent.setVersion(target.protocol() == Protocol.SNMP_V1 ? SnmpConstants.version1 : SnmpConstants.version2c);

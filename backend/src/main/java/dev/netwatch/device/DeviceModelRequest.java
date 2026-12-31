@@ -1,6 +1,6 @@
 package dev.netwatch.device;
 
-import dev.netwatch.read.ValueFormat;
+import dev.netwatch.read.ModbusPoint;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Digits;
@@ -22,24 +22,36 @@ public record DeviceModelRequest(
     public record Point(
             @NotBlank(message = "Ad yaz") @Size(max = 60, message = "Ad en fazla 60 karakter olabilir") String name,
             @Size(max = 20, message = "Birim en fazla 20 karakter olabilir") String unit,
-            @Digits(integer = 9, fraction = 9, message = "Çarpan çok uzun") BigDecimal scale,
+            @Digits(integer = 9, fraction = 9, message = Conversion.SCALE_TOO_LONG) BigDecimal scale,
+            @Digits(integer = 9, fraction = 9, message = Conversion.OFFSET_TOO_LONG) BigDecimal offset,
             @Valid ReadRequest.Modbus modbus,
             @Valid ReadRequest.Snmp snmp) {
 
-        @AssertTrue(message = "Çarpan 0 olamaz")
+        @AssertTrue(message = Conversion.SCALE_ZERO)
         public boolean isScaleUsable() {
-            return scale == null || scale.signum() != 0;
+            return Conversion.usable(scale);
         }
 
         private ModelPoint toPoint(ModelKind kind) {
-            BigDecimal factor = scale == null ? BigDecimal.ONE : scale;
+            Conversion conversion = Conversion.of(scale, offset);
+            BigDecimal factor = conversion.scale();
+            BigDecimal added = conversion.offset();
             String unitText = unit == null || unit.isBlank() ? null : unit.strip();
             if (kind == ModelKind.SNMP) {
-                return new ModelPoint(name.strip(), unitText, factor, null, null, null, snmp.withoutLeadingDot());
+                return new ModelPoint(
+                        name.strip(), unitText, factor, added, null, null, null, null, snmp.withoutLeadingDot());
             }
-            ValueFormat format = modbus.format() != null ? modbus.format() : ValueFormat.UINT16;
+            ModbusPoint place = modbus.toPoint();
             return new ModelPoint(
-                    name.strip(), unitText, factor, modbus.registerType(), modbus.registerAddress(), format, null);
+                    name.strip(),
+                    unitText,
+                    factor,
+                    added,
+                    place.type(),
+                    place.address(),
+                    place.format(),
+                    place.order(),
+                    null);
         }
     }
 

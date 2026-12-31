@@ -73,6 +73,12 @@ class SnmpCheckerTest {
     }
 
     @Test
+    void sifresiAcilamayanCommunityIleSoruSorulmaz() throws IOException {
+        assertThat(check(null).reason()).isEqualTo(Reason.COMMUNITY_UNREADABLE);
+        assertThat(agent.questions()).isZero();
+    }
+
+    @Test
     void portuDinleyenYok() throws IOException {
         agent.close();
         assertThat(check("public").reason()).isEqualTo(Reason.REFUSED);

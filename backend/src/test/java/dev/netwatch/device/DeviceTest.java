@@ -19,7 +19,7 @@ class DeviceTest {
     @Test
     void netWatchinKendiHatasiIlkHataSayilmaz() {
         TargetRequest target = new TargetRequest("10.20.3.11", Protocol.PING, null, null, null, null);
-        Device device = new Device(new DeviceRequest("Pompa", target, null, 30, null, true), null, START);
+        Device device = new Device(new DeviceRequest("Pompa", target, null, 30, null, true), null, null, START);
         device.record(CheckOutcome.success(1), minute(1));
         device.record(CheckOutcome.failure(Reason.CHECK_FAILED, null), minute(2));
         assertThat(device.getFirstFailedAt()).isNull();
