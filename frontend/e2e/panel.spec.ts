@@ -523,7 +523,7 @@ test("community yazıldıktan sonra görünmez, cihaz onunla çalışır", async
   expect(await (await request.get("/api/devices")).text()).not.toContain("deneme-yanlis");
 
   await page.goto(`/#cihaz-${id}`);
-  await page.getByRole("button", { name: "Düzenle", exact: true }).click();
+  await page.getByRole("button", { name: "Deneme gizli cihazını düzenle" }).click();
   const form = page.getByRole("dialog");
   const community = form.getByLabel("Community");
   await expect(community).toHaveValue("");
@@ -535,7 +535,7 @@ test("community yazıldıktan sonra görünmez, cihaz onunla çalışır", async
   await expect(row(page, "Deneme gizli")).toContainText("Çalışıyor");
 
   // Community'ye dokunmadan ad değişir, cihaz çalışmaya ve okunmaya devam eder
-  await page.getByRole("button", { name: "Düzenle", exact: true }).click();
+  await page.getByRole("button", { name: "Deneme gizli cihazını düzenle" }).click();
   await expect(community).toHaveValue("");
   await form.getByLabel("Ad", { exact: true }).fill("Deneme gizli 2");
   await form.getByRole("button", { name: "Kaydet" }).click();
