@@ -61,8 +61,15 @@ jobs:
         working-directory: frontend
       - run: npx playwright install --with-deps chromium
         working-directory: frontend
+      - name: Deneme kullanıcısına rastgele şifre
+        run: echo "NETWATCH_TEST_PASSWORD=$(openssl rand -hex 16)" >> "$GITHUB_ENV"
       - run: npm run e2e
         working-directory: frontend
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ekran-goruntuleri
+          path: frontend/ekran
       - name: Hata olduysa servis günlükleri
         if: failure()
         run: docker compose logs --tail 100

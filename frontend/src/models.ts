@@ -1,6 +1,7 @@
 /** Cihaz modellerinin kuralları: okunan değerlerin yazılışı ve model formu. */
 
 import type {
+  Conversion,
   Device,
   DeviceModel,
   ModelInput,
@@ -8,12 +9,14 @@ import type {
   Place,
   PointValue,
   Protocol,
+  Reading,
+  RegisterOrder,
   RegisterType,
   Target,
   ValueFormat,
 } from "./api";
 import { isSnmp } from "./diagnosis.ts";
-import { explainRead, isBit } from "./reading.ts";
+import { explainRead, hasOrder, isBit, valueText } from "./reading.ts";
 
 export const KIND_LABEL: Record<ModelKind, string> = { MODBUS: "Modbus", SNMP: "SNMP" };
 
@@ -35,6 +38,10 @@ export function pointText({ value, numeric }: Pick<PointValue, "value" | "numeri
   return (Math.abs(parsed) < 1 ? small : number).format(parsed);
 }
 
+/** Okuma testinin sonucu. Çarpan ya da ekleme yazıldıysa modelin değerleri gibi görünür. */
+export const readingText = ({ read, computed }: Pick<Reading, "read" | "computed">): string =>
+  computed === null ? valueText(read!) : pointText({ value: computed, numeric: true });
+
 /** Listede cihazın altında yazar: okunamayan tek değerin adı ve sebebi, çoksa sayısı */
 export function unreadText(device: Device): string | undefined {
   const failed = device.values?.filter(({ failure }) => failure) ?? [];
@@ -49,9 +56,11 @@ export interface PointDraft {
   name: string;
   unit: string;
   scale: string;
+  offset: string;
   registerType: RegisterType;
   registerAddress: number | null;
   format: ValueFormat;
+  order: RegisterOrder;
   oid: string;
 }
 export interface ModelDraft {
@@ -61,29 +70,34 @@ export interface ModelDraft {
   points: PointDraft[];
 }
 
-/** Kutuya geri yazılan çarpan: 0.0000001 → 0,0000001, 1e-7 değil */
+/** Kutuya geri yazılan sayı: 0.0000001 → 0,0000001, 1e-7 değil */
 const plain = new Intl.NumberFormat("tr", { useGrouping: false, maximumFractionDigits: 9 });
 
 let lastKey = 0;
-/** Yeni değer bir öncekinin tipiyle başlar: belgede arka arkaya duranlar genelde aynı tiptedir. */
+/** Yeni değer bir öncekinin tipiyle ve sırasıyla başlar: belgede arka arkaya duranlar genelde aynı tiptedir. */
 export const blankPoint = (before?: PointDraft): PointDraft => ({
   key: ++lastKey,
   name: "",
   unit: "",
   scale: "",
+  offset: "",
   registerType: before?.registerType ?? "HOLDING_REGISTER",
   registerAddress: null,
   format: before?.format ?? "UINT16",
+  order: before?.order ?? "ABCD",
   oid: "",
 });
 
-const pointAt = ({ modbus, snmp }: Place): PointDraft => ({
+const pointAt = ({ modbus, snmp, scale, offset }: Place & Conversion): PointDraft => ({
   ...blankPoint(),
   ...modbus,
+  order: modbus?.order ?? "ABCD",
   oid: snmp?.oid ?? "",
+  scale: scale === null || scale === 1 ? "" : plain.format(scale),
+  offset: offset ? plain.format(offset) : "",
 });
 /** Okuma testinde okunan yerle başlayan yeni model */
-export const draftFrom = (name: string, place: Place): ModelDraft => ({
+export const draftFrom = (name: string, place: Place & Conversion): ModelDraft => ({
   name,
   kind: place.snmp ? "SNMP" : "MODBUS",
   points: [pointAt(place)],
@@ -103,29 +117,34 @@ export function toDraft(model?: DeviceModel): ModelDraft {
       ...pointAt(point),
       name: point.name,
       unit: point.unit ?? "",
-      scale: point.scale === null || point.scale === 1 ? "" : plain.format(point.scale),
     })),
   };
 }
 
-/** Çarpan virgülle de noktayla da yazılabilir. Boşsa 1'dir. Sayı değilse NaN döner. */
-export function parseScale(text: string): number | null {
+/** Çarpan ve ekleme virgülle de noktayla da yazılabilir. Boşsa null, sayı değilse NaN döner. */
+export function parseNumber(text: string): number | null {
   const plain = text.trim().replace(",", ".");
   if (!plain) return null;
   return /^-?(\d+\.?\d*|\.\d+)$/.test(plain) ? Number(plain) : NaN;
 }
 
-/** "1.000" bin de olabilir bir de. Yanlış anlaşılan çarpan bütün değerleri bin kat değiştirir. */
+/** "1.000" bin de olabilir bir de. Yanlış anlaşılan sayı bütün değerleri değiştirir. */
 const AMBIGUOUS = /^-?0*[1-9]\d{0,2}\.\d{3}$/;
+
+/** Çarpan ya da ekleme kutusundaki hata */
+export function numberError(text: string): string | undefined {
+  if (Number.isNaN(parseNumber(text))) return "Sayı yaz, örneğin 0,1 ya da 10";
+  if (AMBIGUOUS.test(text.trim())) return "Bin için 1000 yaz. Ondalıksa virgül kullan: 1,5";
+}
 
 /** Sunucuya gitmeden görülen hatalar. Adları sunucununkiyle aynıdır. */
 export function draftErrors({ points }: ModelDraft): Record<string, string> {
   const errors: Record<string, string> = {};
-  points.forEach(({ scale }, i) => {
-    const field = `points[${i}].scale`;
-    if (Number.isNaN(parseScale(scale))) errors[field] = "Sayı yaz, örneğin 0,1 ya da 10";
-    else if (AMBIGUOUS.test(scale.trim()))
-      errors[field] = "Bin için 1000 yaz. Ondalıksa virgül kullan: 1,5";
+  points.forEach((point, i) => {
+    for (const name of ["scale", "offset"] as const) {
+      const error = numberError(point[name]);
+      if (error) errors[`points[${i}].${name}`] = error;
+    }
   });
   return errors;
 }
@@ -137,7 +156,8 @@ export function toInput({ name, kind, points }: ModelDraft): ModelInput {
     points: points.map((point) => ({
       name: point.name,
       unit: point.unit || null,
-      scale: parseScale(point.scale),
+      scale: parseNumber(point.scale),
+      offset: parseNumber(point.offset),
       ...(kind === "SNMP"
         ? { snmp: { oid: point.oid } }
         : {
@@ -145,6 +165,7 @@ export function toInput({ name, kind, points }: ModelDraft): ModelInput {
               registerType: point.registerType,
               registerAddress: point.registerAddress,
               format: isBit(point.registerType) ? ("UINT16" as const) : point.format,
+              order: hasOrder(point.registerType, point.format) ? point.order : null,
             },
           }),
     })),

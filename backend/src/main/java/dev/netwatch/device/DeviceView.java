@@ -1,5 +1,6 @@
 package dev.netwatch.device;
 
+import dev.netwatch.check.Protocol;
 import java.time.Instant;
 import java.util.List;
 
@@ -13,7 +14,7 @@ import java.util.List;
 public record DeviceView(
         Long id,
         String name,
-        TargetRequest target,
+        Target target,
         Long modelId,
         int intervalSeconds,
         Integer latencyWarnMs,
@@ -26,16 +27,18 @@ public record DeviceView(
         List<PointValue> values,
         Instant valuesReadAt) {
 
+    /** Kayıtlı hedef. SNMP community'si bir paroladır, geri yollanmaz. */
+    public record Target(String address, Protocol protocol, Integer port, Integer unitId, int timeoutMs) {}
+
     static DeviceView of(Device device) {
         return new DeviceView(
                 device.getId(),
                 device.getName(),
-                new TargetRequest(
+                new Target(
                         device.getAddress(),
                         device.getProtocol(),
                         device.getPort(),
                         device.getUnitId(),
-                        device.getCommunity(),
                         device.getTimeoutMs()),
                 device.getModelId(),
                 device.getIntervalSeconds(),

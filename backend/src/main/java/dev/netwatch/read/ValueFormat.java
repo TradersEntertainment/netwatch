@@ -20,9 +20,9 @@ public enum ValueFormat {
         return registers;
     }
 
-    /** Önce gelen register sayının büyük yarısıdır (ABCD). */
-    String decode(byte[] data) {
-        ByteBuffer buffer = ByteBuffer.wrap(data);
+    /** @param order tek register'lık değerlerde kullanılmaz, null olabilir */
+    String decode(byte[] data, RegisterOrder order) {
+        ByteBuffer buffer = ByteBuffer.wrap(registers == 2 ? order.sort(data) : data);
         return switch (this) {
             case UINT16 -> String.valueOf(Short.toUnsignedInt(buffer.getShort()));
             case INT16 -> String.valueOf(buffer.getShort());

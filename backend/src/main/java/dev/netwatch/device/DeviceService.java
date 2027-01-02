@@ -43,6 +43,8 @@ public class DeviceService {
         }
     }
 
+    private static final String DEFAULT_COMMUNITY = "public";
+
     private final DeviceRepository devices;
     private final DeviceModelRepository models;
     private final CheckResultRepository results;
@@ -50,6 +52,7 @@ public class DeviceService {
     private final ReadingService reading;
     private final Lines lines;
     private final TransactionTemplate transaction;
+    private final SecretBox secrets;
 
     DeviceService(
             DeviceRepository devices,
@@ -58,7 +61,8 @@ public class DeviceService {
             Reachability reachability,
             ReadingService reading,
             Lines lines,
-            TransactionTemplate transaction) {
+            TransactionTemplate transaction,
+            SecretBox secrets) {
         this.devices = devices;
         this.models = models;
         this.results = results;
@@ -66,6 +70,7 @@ public class DeviceService {
         this.reading = reading;
         this.lines = lines;
         this.transaction = transaction;
+        this.secrets = secrets;
     }
 
     public List<DeviceView> list() {
@@ -79,14 +84,15 @@ public class DeviceService {
     @Transactional
     public DeviceView create(DeviceRequest request) {
         requireFreeName(request, -1L);
-        return DeviceView.of(devices.saveAndFlush(new Device(request, model(request), now())));
+        Secret community = community(request.target(), null);
+        return DeviceView.of(devices.saveAndFlush(new Device(request, community, model(request), now())));
     }
 
     @Transactional
     public DeviceView update(Long id, DeviceRequest request) {
         Device device = devices.findForUpdate(id).orElseThrow(NotFoundException::device);
         requireFreeName(request, id);
-        device.apply(request, model(request), now());
+        device.apply(request, community(request.target(), device), model(request), now());
         return DeviceView.of(device);
     }
 
@@ -101,17 +107,21 @@ public class DeviceService {
                 .toList();
     }
 
-    /** Kaydetmeden dener. Sıra bekleyen sorunun cevapsızlığı yanlış ayar sanılmasın diye hatta tek başınadır. */
-    public ResultView tryOut(TargetRequest request) {
-        CheckTarget target = request.toTarget();
+    /**
+     * Kaydetmeden dener. Sıra bekleyen sorunun cevapsızlığı yanlış ayar sanılmasın diye hatta tek başınadır.
+     *
+     * @param savedId community yazılmadıysa kayıtlısı kullanılacak cihaz, yeni cihaz deneniyorsa null
+     */
+    public ResultView tryOut(TargetRequest request, Long savedId) {
+        CheckTarget target = target(request, savedId);
         return ResultView.of(lines.alone(target, () -> reachability.check(target)), now());
     }
 
-    /** Kaydetmeden tek bir değer okur. */
-    public ReadView read(ReadRequest request) {
-        CheckTarget target = request.target().toTarget();
-        return ReadView.of(
-                lines.talk(target, () -> reading.read(target, request.toPoint()), Reading::turnedAway), now());
+    /** Kaydetmeden tek bir değer okur. savedId, tryOut'taki gibidir. */
+    public ReadView read(ReadRequest request, Long savedId) {
+        CheckTarget target = target(request.target(), savedId);
+        Reading read = lines.talk(target, () -> reading.read(target, request.toPoint()), Reading::turnedAway);
+        return ReadView.of(read, request.conversion(), now());
     }
 
     public List<Long> findDue() {
@@ -185,6 +195,32 @@ public class DeviceService {
     @Transactional
     public int deleteResultsOlderThan(int days) {
         return results.deleteOlderThan(now().minus(days, ChronoUnit.DAYS));
+    }
+
+    private CheckTarget target(TargetRequest request, Long savedId) {
+        Device saved = savedId == null ? null : devices.findById(savedId).orElseThrow(NotFoundException::device);
+        return request.toTarget(community(request, saved));
+    }
+
+    /**
+     * Sorulacak community: yazılan, yazılmadıysa kayıtlı olan. Kayıtlısı yalnızca kayıtlı adres ve porta
+     * yollanır. Yoksa cihazın adresini kendi bilgisayarı yapan biri, gelen sorudan parolayı okurdu.
+     */
+    private Secret community(TargetRequest request, Device saved) {
+        if (!request.protocol().isSnmp()) {
+            return null;
+        }
+        if (request.hasCommunity()) {
+            return secrets.seal(request.community());
+        }
+        if (saved == null || saved.getCommunity() == null) {
+            return secrets.seal(DEFAULT_COMMUNITY);
+        }
+        CheckTarget asked = request.toTarget(saved.getCommunity());
+        if (!asked.address().equals(saved.getAddress()) || !asked.port().equals(saved.getPort())) {
+            throw new InvalidFieldException("community", "Adres ya da port değişti, community'yi yeniden yaz");
+        }
+        return saved.getCommunity();
     }
 
     private void requireFreeName(DeviceRequest request, Long id) {

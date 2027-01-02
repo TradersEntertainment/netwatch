@@ -1,7 +1,14 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import * as api from "./api";
-import type { Device, DeviceInput, DeviceModel, ModelInput } from "./api";
+import {
+  entryNeeded,
+  type Device,
+  type DeviceInput,
+  type DeviceModel,
+  type Entry,
+  type ModelInput,
+} from "./api";
 import { commonCauses } from "./common";
 
 const REFRESH_MS = 2000;
@@ -22,6 +29,8 @@ export const useDevices = defineStore("devices", () => {
   const answeredAt = ref("");
   const missedAt = ref(0);
   let misses = 0;
+  /** Giriş gerekiyorsa hangisi? Ekran bunu listeyi sorarken öğrenir, ayrıca sormaz. */
+  const entry = ref<Entry>();
 
   /** Geç kalan eski cevap, ondan sonra sorulup gelmiş listeyi ezmesin diye sorular sıra alır. */
   let asked = 0;
@@ -29,11 +38,19 @@ export const useDevices = defineStore("devices", () => {
   async function refresh() {
     const turn = ++asked;
     const askedAt = Date.now();
+    let needed = undefined as Entry | undefined;
     const answer = await api
       .listDevices(loaded.value ? LIMIT_MS : FIRST_LIMIT_MS)
-      .catch(() => undefined);
+      .catch((error: unknown) => void (needed = entryNeeded(error)));
     if (turn < shown) return;
     shown = turn;
+    if (needed) {
+      // Sunucu ayakta, yalnızca giriş bekliyor. Başka sekmede girilirse sonraki soru listeyi getirir.
+      entry.value = needed;
+      misses = 0;
+      lost.value = false;
+      return;
+    }
     // Aradaki bir vekil sunucu liste yerine kendi sayfasını gönderebilir
     if (!Array.isArray(answer)) {
       missedAt.value = Date.now();
@@ -42,6 +59,7 @@ export const useDevices = defineStore("devices", () => {
     }
     misses = 0;
     lost.value = false;
+    entry.value = undefined;
     answeredAt.value = new Date().toISOString();
     devices.value = answer;
     loaded.value = true;
@@ -90,7 +108,20 @@ export const useDevices = defineStore("devices", () => {
     await refresh();
   }
 
-  return { devices, commons, loaded, lost, answeredAt, missedAt, keepFresh, save, remove, check };
+  return {
+    devices,
+    commons,
+    loaded,
+    lost,
+    entry,
+    answeredAt,
+    missedAt,
+    refresh,
+    keepFresh,
+    save,
+    remove,
+    check,
+  };
 });
 
 /** Cihaz modelleri. Az değişir, bu yüzden sürekli değil, gerektikçe alınır. */

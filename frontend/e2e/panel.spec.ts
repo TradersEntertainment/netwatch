@@ -515,6 +515,37 @@ test("doğru ayar bulunamazsa nelere bakıldığı yazar", async ({ page, reques
   );
 });
 
+test("community yazıldıktan sonra görünmez, cihaz onunla çalışır", async ({ page, request }) => {
+  const target = { address: SNMP, protocol: "SNMP_V2C", port: 1161, timeoutMs: 500 };
+  const input = { name: "Deneme gizli", intervalSeconds: 3600, enabled: true };
+  const wrong = { ...input, target: { ...target, community: "deneme-yanlis" } };
+  const id = await create(request, "/api/devices", wrong);
+  expect(await (await request.get("/api/devices")).text()).not.toContain("deneme-yanlis");
+
+  await page.goto(`/#cihaz-${id}`);
+  await page.getByRole("button", { name: "Deneme gizli cihazını düzenle" }).click();
+  const form = page.getByRole("dialog");
+  const community = form.getByLabel("Community");
+  await expect(community).toHaveValue("");
+  await form.getByRole("button", { name: "Bağlantıyı dene" }).click();
+  await expect(form.getByText("Ağ tamam ama SNMP cevap vermiyor")).toBeVisible(); // kayıtlı olan denendi
+  await community.fill("public");
+  await form.getByRole("button", { name: "Kaydet" }).click();
+  await expect(form).toBeHidden();
+  await expect(row(page, "Deneme gizli")).toContainText("Çalışıyor");
+
+  // Community'ye dokunmadan ad değişir, cihaz çalışmaya ve okunmaya devam eder
+  await page.getByRole("button", { name: "Deneme gizli cihazını düzenle" }).click();
+  await expect(community).toHaveValue("");
+  await form.getByLabel("Ad", { exact: true }).fill("Deneme gizli 2");
+  await form.getByRole("button", { name: "Kaydet" }).click();
+  await expect(form).toBeHidden();
+  await expect(row(page, "Deneme gizli 2")).toContainText("Çalışıyor");
+  const readTest = page.getByRole("region", { name: "Okuma testi" });
+  await readTest.getByRole("button", { name: "Değeri oku" }).click();
+  await expect(readTest.getByText("Değer okundu")).toBeVisible();
+});
+
 test("SNMP cihazında ayar aranmaz, community tahmin edilmez", async ({ page }) => {
   await page.goto("/");
   await row(page, "Örnek: yanlış community").click();
@@ -595,6 +626,54 @@ test("model eklenir, cihaz modelin değerlerini kendiliğinden okur", async ({ p
   await page.getByRole("button", { name: /^Cihaz modelleri/ }).click();
   await models.getByRole("button", { name: "Deneme sensör modeli modelini sil" }).click();
   await expect(models.getByText(/silinemez, 1 cihaz kullanıyor/)).toBeVisible();
+});
+
+/** Simülatördeki 3 numaralı cihaz 32 bitlik sayıları ters register sırasıyla yayınlar. */
+test("ters sırayla gelen sayı sıra seçilince düzelir, modele de öyle yazılır", async ({
+  page,
+  request,
+}) => {
+  const target = { ...ANALYZER, unitId: 3 };
+  const input = { name: "Deneme ters", target, intervalSeconds: 3600, enabled: true };
+  await page.goto(`/#cihaz-${await create(request, "/api/devices", input)}`);
+  const test = page.getByRole("region", { name: "Okuma testi" });
+  const choose = async (label: string, option: string) => {
+    await test.getByRole("combobox", { name: label }).click();
+    await page.getByRole("option", { name: option, exact: true }).click();
+  };
+  const read = async () => {
+    await test.getByRole("button", { name: "Değeri oku" }).click();
+    await expect(test.getByText("Değer okundu")).toBeVisible();
+  };
+  const voltage = /^2[23]\d(,\d+)?$/;
+
+  await choose("Register tipi", "Input register");
+  await expect(test.getByRole("combobox", { name: "Register sırası" })).toHaveCount(0);
+  await choose("Veri tipi", "FLOAT32, ondalıklı");
+  await read();
+  await expect(test.locator(".value")).not.toHaveText(voltage);
+  await expect(test.getByText(/^FLOAT32, ham değer [0-9A-F]{4} 43[0-9A-F]{2}$/)).toBeVisible();
+
+  await choose("Register sırası", "CDAB");
+  await read();
+  await expect(test.locator(".value")).toHaveText(voltage);
+
+  // Çarpan ve ekleme testte de uygulanır, cihazdan gelen sayı altında yazar
+  await test.getByLabel("Ekle").fill("-1000");
+  await expect(test.getByText("Değer okundu")).toBeHidden();
+  await read();
+  await expect(test.locator(".value")).toHaveText(/^-7[67]\d(,\d+)?$/);
+  await expect(test.getByText(/^Cihazdan gelen sayı 2[23]\d(,\d+)?\.$/)).toBeVisible();
+
+  await test.getByRole("button", { name: "Bunu her kontrolde oku" }).click();
+  const form = page.getByRole("dialog");
+  await expect(form.getByRole("combobox", { name: "Register sırası" })).toHaveText("CDAB");
+  await expect(form.getByLabel("Ekle", { exact: true })).toHaveValue("-1000");
+  await form.getByLabel("Modelin adı").fill("Deneme ters modeli");
+  await form.getByLabel("Ad", { exact: true }).fill("Gerilim");
+  await form.getByRole("button", { name: "Kaydet" }).click();
+  const values = page.getByRole("region", { name: "Değerler" });
+  await expect(values.getByRole("definition")).toHaveText([/^-7[67]\d(,\d+)?\s*$/]);
 });
 
 /** Modeli olan cihaz. Saatte bir kontrol edilir, test sürerken değerleri kendiliğinden değişmez. */

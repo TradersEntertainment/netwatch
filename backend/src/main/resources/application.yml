@@ -18,11 +18,18 @@ spring:
           no-cache: true # yeni sürüm gelince tarayıcı eski sayfada kalmasın
 
 server:
-  # Giriş ekranı yok, bu yüzden yalnızca bu bilgisayardan açılır. Docker imajı bunu değiştirir.
+  # Bağlantı şifresiz HTTP'dir, bu yüzden yalnızca bu bilgisayardan açılır. Docker imajı bunu değiştirir.
   address: ${NETWATCH_ADDRESS:127.0.0.1}
   port: ${NETWATCH_PORT:8090}
   compression:
     enabled: true # sayfa yavaş ağda da çabuk açılsın
+  servlet:
+    session:
+      timeout: 8h # açık duran panel sürekli sorduğu için oturumu bitmez
+      cookie:
+        name: NETWATCH # aynı bilgisayardaki başka uygulamaların çereziyle karışmasın
+        http-only: true
+        same-site: strict
 
 management:
   endpoints:
@@ -33,5 +40,7 @@ management:
 netwatch:
   # Boş veritabanına simülatörleri gösteren örnek cihazları ekler
   sample-devices: ${NETWATCH_SAMPLE_DEVICES:false}
+  # SNMP community'lerini şifreleyen anahtar. Yoksa ilk açılışta oluşur, veritabanından ayrı durur.
+  key-file: ${NETWATCH_KEY_FILE:${user.home}/.netwatch/community.key}
   # Cihazların düzenli kontrolü. Testlerde kapatılır.
   monitor-enabled: true

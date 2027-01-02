@@ -113,6 +113,8 @@ class DeviceModelApiTest {
                 .andExpect(jsonPath("$[0].points[0].scale").value(0.1))
                 .andExpect(jsonPath("$[0].points[0].modbus.registerAddress").value(7))
                 .andExpect(jsonPath("$[0].points[0].snmp").value(nullValue()))
+                .andExpect(jsonPath("$[0].points[0].offset").value(0))
+                .andExpect(jsonPath("$[0].points[0].modbus.order").value(nullValue()))
                 .andExpect(jsonPath("$[0].points[1].scale").value(1))
                 .andExpect(jsonPath("$[0].points[1].modbus.format").value("UINT16"));
 
@@ -133,13 +135,14 @@ class DeviceModelApiTest {
     @Test
     void hataHangiSatirdaysaOradaSoylenir() throws Exception {
         String wrong = """
-                {"name": " ", "scale": 0,
+                {"name": " ", "scale": 0, "offset": 1234567890,
                  "modbus": {"registerType": "COIL", "registerAddress": 70000}}""";
         send(post("/api/models"), model("", "MODBUS", TEMPERATURE, wrong))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fields.name").value("Ad yaz"))
                 .andExpect(jsonPath("$.fields['points[1].name']").value("Ad yaz"))
                 .andExpect(jsonPath("$.fields['points[1].scale']").value("Çarpan 0 olamaz"))
+                .andExpect(jsonPath("$.fields['points[1].offset']").value("Eklenecek sayı çok uzun"))
                 .andExpect(jsonPath("$.fields['points[1].registerAddress']").isNotEmpty())
                 .andExpect(jsonPath("$.fields['points[0].name']").doesNotExist());
         send(post("/api/models"), model("Anahtar", "SNMP", "{\"name\": \"Ad\", \"snmp\": {\"oid\": \"sysName\"}}"))
@@ -199,6 +202,79 @@ class DeviceModelApiTest {
                     .andExpect(jsonPath("$.values").value(nullValue()))
                     .andExpect(jsonPath("$.state").value("OK"));
             check(id).andExpect(jsonPath("$.values").value(nullValue()));
+        }
+    }
+
+    /** 7 ve 8 numaralı register'larda 1234,5 (FLOAT32) düşük yarısı önde durur: 5000 449A */
+    private static FakeServer swappedMeter() throws Exception {
+        return new FakeServer(socket -> {
+            while (true) {
+                byte[] question = FakeServer.readQuestion(socket);
+                int[] pdu = question[11] == 2 ? new int[] {3, 4, 0x50, 0, 0x44, 0x9A} : new int[] {3, 2, 0, 1};
+                socket.getOutputStream().write(FakeServer.frame(question[0], question[1], question[6], pdu));
+            }
+        });
+    }
+
+    private static String power(String order, String numbers) {
+        return """
+                {"name": "Güç", %s "modbus": {"registerType": "HOLDING_REGISTER", "registerAddress": 7,
+                 "format": "FLOAT32", "order": %s}}""".formatted(numbers, order);
+    }
+
+    @Test
+    void sirasiYazilmayan32BitlikDegerAbcdOkunur() throws Exception {
+        long model = create("/api/models", model("Sayaç", "MODBUS", power("null", "")));
+        http.perform(get("/api/models"))
+                .andExpect(jsonPath("$[0].points[0].offset").value(0))
+                .andExpect(jsonPath("$[0].points[0].modbus.order").value("ABCD"));
+        send(post("/api/models"), model("Yanlış", "MODBUS", power("\"ACBD\"", "")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields.order").isNotEmpty());
+        // Ekrandan aynen geri gelen eski model yeniden okunmaz
+        try (FakeServer server = swappedMeter()) {
+            check(create("/api/devices", device("Kazan", "MODBUS_TCP", server.port(), model)));
+            send(put("/api/models/{id}", model), model("Sayaç", "MODBUS", power("\"ABCD\"", "\"offset\": 0,")))
+                    .andExpect(status().isOk());
+            http.perform(get("/api/devices")).andExpect(jsonPath("$[0].values").isNotEmpty());
+        }
+    }
+
+    /** Sıra, çarpan ve ekleme okuma testinde ve düzenli okumada aynı sonucu verir. */
+    @Test
+    void siraVeEklemeTestteVeDuzenliOkumadaAynidir() throws Exception {
+        String numbers = "\"scale\": 0.1, \"offset\": -100.45,";
+        long model = create("/api/models", model("Sayaç", "MODBUS", power("\"ABCD\"", numbers)));
+        try (FakeServer server = swappedMeter()) {
+            long id = create("/api/devices", device("Kazan", "MODBUS_TCP", server.port(), model));
+            String wrong = JsonPath.read(
+                    check(id).andReturn().getResponse().getContentAsString(), "$.values[0].value");
+            assertThat(wrong).startsWith("860"); // 1234,5 yerine 8,6 milyar okundu
+
+            // Yalnızca sıra değişti: eski değer kalmaz
+            send(put("/api/models/{id}", model), model("Sayaç", "MODBUS", power("\"CDAB\"", numbers)))
+                    .andExpect(jsonPath("$.points[0].modbus.order").value("CDAB"))
+                    .andExpect(jsonPath("$.points[0].offset").value(-100.45));
+            http.perform(get("/api/devices")).andExpect(jsonPath("$[0].values").value(nullValue()));
+            check(id).andExpect(jsonPath("$.values[0].value").value("23"));
+
+            // Yalnızca ekleme değişti
+            send(put("/api/models/{id}", model), model("Sayaç", "MODBUS", power("\"CDAB\"", "\"scale\": 0.1,")))
+                    .andExpect(status().isOk());
+            http.perform(get("/api/devices")).andExpect(jsonPath("$[0].values").value(nullValue()));
+            check(id).andExpect(jsonPath("$.values[0].value").value("123.45"));
+
+            String test = """
+                    {"target": {"address": "127.0.0.1", "protocol": "MODBUS_TCP", "port": %d, "timeoutMs": 500}, %s
+                     "modbus": {"registerType": "HOLDING_REGISTER", "registerAddress": 7, "format": "FLOAT32",
+                      "order": "CDAB"}}""";
+            send(post("/api/read"), test.formatted(server.port(), numbers))
+                    .andExpect(jsonPath("$.computed").value("23"))
+                    .andExpect(jsonPath("$.read.value").value("1234.5"))
+                    .andExpect(jsonPath("$.read.raw").value("5000 449A"));
+            send(post("/api/read"), test.formatted(server.port(), ""))
+                    .andExpect(jsonPath("$.computed").value(nullValue()))
+                    .andExpect(jsonPath("$.read.value").value("1234.5"));
         }
     }
 

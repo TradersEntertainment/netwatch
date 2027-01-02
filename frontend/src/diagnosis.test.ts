@@ -13,6 +13,7 @@ const REASONS: Reason[] = [
   "PROTOCOL_ERROR",
   "GATEWAY_TARGET",
   "DEVICE_ERROR",
+  "COMMUNITY_UNREADABLE",
   "CHECK_FAILED",
 ];
 
@@ -46,6 +47,7 @@ test("sessiz cihazda takılan yeri ping söyler", () => {
 
 test("kontrol hiç yapılamadıysa hiçbir adım suçlanmaz", () => {
   assert.equal(path("TCP", "CHECK_FAILED"), "Ağ:waiting Port 502:waiting");
+  assert.equal(path("SNMP_V2C", "COMMUNITY_UNREADABLE"), "Ağ:waiting SNMP 502:waiting");
   assert.deepEqual(steps({ protocol: "PING", port: null }, null), [
     { label: "Ağ", status: "waiting" },
   ]);
@@ -127,6 +129,7 @@ test("büyük ihtimalle yanlış yazılan ayar bellidir", () => {
     PROTOCOL_ERROR: "port",
     GATEWAY_TARGET: "unitId",
     DEVICE_ERROR: undefined,
+    COMMUNITY_UNREADABLE: "community",
     CHECK_FAILED: undefined,
   };
   for (const reason of REASONS) {
@@ -140,8 +143,8 @@ test("büyük ihtimalle yanlış yazılan ayar bellidir", () => {
 });
 
 test("bakılacak yerler soru olarak yazılır", () => {
-  /** Soru olamayan öğütler: yeniden başlatma, meşgul cihaz, IP ile deneme, NetWatch'ın hatası */
-  const ADVICE = /sahadakilere sor|birkaç dakika sonra|yazmayı dene|haber ver/;
+  /** Soru olamayan öğütler: yeniden başlatma, meşgul cihaz, IP ile deneme, NetWatch'ın hataları */
+  const ADVICE = /sahadakilere sor|birkaç dakika sonra|yazmayı dene|haber ver|yeniden yaz/;
   for (const protocol of Object.keys(PROTOCOL_LABEL) as Protocol[])
     for (const reason of REASONS)
       for (const worked of [true, false])

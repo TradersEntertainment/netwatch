@@ -1,4 +1,5 @@
 import { defineConfig } from "@playwright/test";
+import { SESSION } from "./e2e/giris.ts";
 
 /** Uçtan uca testler docker-compose.yml kurulumunda, iki simülatörle çalışır. */
 export default defineConfig({
@@ -13,4 +14,8 @@ export default defineConfig({
     timezoneId: "Europe/Istanbul",
     trace: "retain-on-failure",
   },
+  projects: [
+    { name: "giriş", testMatch: "giris.setup.ts" },
+    { name: "panel", dependencies: ["giriş"], use: { storageState: SESSION } },
+  ],
 });

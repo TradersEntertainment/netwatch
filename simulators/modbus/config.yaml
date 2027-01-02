@@ -1,4 +1,4 @@
-# SME ModbusSim ayarı: iki sanal cihaz. Değerleri kendiliğinden değişir.
+# SME ModbusSim ayarı: üç sanal cihaz. Değerleri kendiliğinden değişir.
 # Arıza denemek için ekranı: http://localhost:8081
 
 simulation: {tick_seconds: 1}
@@ -19,3 +19,12 @@ devices:
     unit_id: 2
     template: env_sensor
     params: {temperature_c: 24}
+
+  # Aynı analizör, ama 32 bitlik sayıların register'ları ters gelir (CDAB). Panelde bu sıra seçilmezse
+  # sayılar saçma görünür.
+  - name: Ters-sirali-analizor
+    description: Register sırası CDAB olan enerji analizörü
+    unit_id: 3
+    template: power_meter
+    params: {voltage_v: 230, base_load_kw: 30}
+    word_order: little

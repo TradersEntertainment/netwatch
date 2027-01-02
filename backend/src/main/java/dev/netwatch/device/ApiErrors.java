@@ -28,7 +28,8 @@ class ApiErrors {
                     "oidValid", "oid",
                     "pointPresent", "protocol",
                     "scaleUsable", "scale",
-                    "pointsMatchKind", "points");
+                    "pointsMatchKind", "points",
+                    "passwordFits", "password");
 
     @ExceptionHandler
     ProblemDetail invalid(MethodArgumentNotValidException error) {

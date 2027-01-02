@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.netwatch.check.CheckTarget;
 import dev.netwatch.check.Protocol;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -26,14 +27,23 @@ class TargetRequestTest {
     @CsvSource(
             nullValues = "yok",
             value = {
-                "PING,       yok, yok, yok",
-                "MODBUS_TCP, 502, 1,   yok",
-                "SNMP_V2C,   161, yok, public",
+                "PING,       yok, yok",
+                "MODBUS_TCP, 502, 1",
+                "SNMP_V2C,   161, yok",
             })
-    void bosAlanlarProtokoleGoreDolar(Protocol protocol, Integer port, Integer unitId, String community) {
-        CheckTarget target = new TargetRequest("10.0.0.1", protocol, null, null, " ", null).toTarget();
+    void bosAlanlarProtokoleGoreDolar(Protocol protocol, Integer port, Integer unitId) {
+        CheckTarget target = new TargetRequest("10.0.0.1", protocol, null, null, " ", null).toTarget(null);
         assertThat(target.port()).isEqualTo(port);
         assertThat(target.unitId()).isEqualTo(unitId);
-        assertThat(target.community()).isEqualTo(community);
+    }
+
+    /** Kayıt satırlarına ve hata mesajlarına nesnenin kendisi yazılabilir. */
+    @Test
+    void communityYaziyaDokulmez() {
+        Secret secret = new Secret("şifreli", "gizli-ad");
+        TargetRequest request = new TargetRequest("10.0.0.1", Protocol.SNMP_V2C, null, null, "gizli-ad", null);
+        assertThat(request.toString() + request.toTarget(secret) + secret)
+                .contains("10.0.0.1")
+                .doesNotContain("gizli-ad");
     }
 }

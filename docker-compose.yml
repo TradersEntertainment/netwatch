@@ -5,7 +5,8 @@
 #   Panel:              http://localhost:8090
 #   Modbus simülatörü:  http://localhost:8081   (arıza denemek için)
 #
-# Bu sürümde henüz giriş ekranı yok. Bu yüzden portlar yalnızca bu bilgisayardan açılır.
+# Paneli ilk açan kullanıcı adını ve şifresini kendisi belirler, hazır bir şifre yoktur.
+# Portlar yalnızca bu bilgisayardan açılır: panel HTTP'dir, ağda şifreyi açık yollar.
 # Kapatıp verileri silmek için: docker compose down -v
 
 name: netwatch-java
@@ -32,6 +33,7 @@ services:
       NETWATCH_DB_URL: jdbc:postgresql://db:5432/netwatch
       NETWATCH_SAMPLE_DEVICES: "true" # boş veritabanına örnek cihazları ekler
     ports: ["127.0.0.1:8090:8090"]
+    volumes: [key:/var/lib/netwatch] # community'leri şifreleyen anahtar, veritabanıyla aynı yerde durmaz
     networks: [default, devices]
     depends_on:
       db: { condition: service_healthy }
@@ -55,6 +57,7 @@ services:
 
 volumes:
   db:
+  key:
 
 networks:
   # Sanal cihazların ağı. Adresler gerçek ağlarda kullanılmayan örnek aralıktandır (RFC 5737).

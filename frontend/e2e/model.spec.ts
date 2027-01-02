@@ -33,7 +33,8 @@ const point = (name: string, registerAddress: number, registerType = "INPUT_REGI
   name,
   unit: "V",
   scale: 1,
-  modbus: { registerType, registerAddress, format: "FLOAT32" },
+  offset: 0,
+  modbus: { registerType, registerAddress, format: "FLOAT32", order: "ABCD" },
 });
 const five = {
   id: 7,
@@ -82,7 +83,7 @@ async function serve(
         failure: null,
         detail: null,
       };
-      return route.fulfill({ json: { access: good, read } });
+      return route.fulfill({ json: { access: good, read, computed: null } });
     }
     if (call === "POST /models") {
       server.models = [...server.models, { ...body, id: 8 }];
@@ -195,12 +196,17 @@ test("okunan değer üç tıklamayla modele dönüşür", async ({ page }) => {
   await expect(form).toBeHidden();
   await expect(page.getByRole("heading", { name: "Değerler" })).toBeVisible();
   await expect(page.getByRole("main")).toBeFocused();
-  const modbus = { registerType: "HOLDING_REGISTER", registerAddress: 108, format: "UINT16" };
+  const modbus = {
+    registerType: "HOLDING_REGISTER",
+    registerAddress: 108,
+    format: "UINT16",
+    order: null,
+  };
   expect(server.writes.map(({ call }) => call)).toEqual(["POST /models", "PUT /devices/1"]);
   expect(server.writes[0].body).toEqual({
     name: "Kazan analizörü",
     kind: "MODBUS",
-    points: [{ name: "Gerilim", unit: null, scale: null, modbus }],
+    points: [{ name: "Gerilim", unit: null, scale: null, offset: null, modbus }],
   });
   expect(server.writes[1].body).toMatchObject({ modelId: 8, target, latencyWarnMs: 500 });
 });
@@ -357,7 +363,16 @@ for (const [width, height] of [
     expect(await overflow(page, ".p-dialog-content")).toBe(0);
     expect(await cutChoices(page)).toEqual([]);
     // Kutu adları tek satırda görünür, ilk değer bit olsa da hiçbiri eksik değildir
-    for (const label of ["Ad", "Birim", "Çarpan", "Register tipi", "Adres", "Veri tipi"])
+    for (const label of [
+      "Ad",
+      "Birim",
+      "Çarpan",
+      "Ekle",
+      "Register tipi",
+      "Adres",
+      "Veri tipi",
+      "Register sırası",
+    ])
       await expect(form.getByText(label, { exact: true }).first()).toBeInViewport();
 
     const third = form.getByRole("group", { name: "3. değer: Aktif güç" });
@@ -391,6 +406,37 @@ for (const width of [320, 360, 390]) {
     expect(await overflow(page, "html")).toBe(0);
   });
 }
+
+test("register sırası yalnızca 32 bitlik değerde sorulur, eksi ekleme kaydedilir", async ({
+  page,
+}) => {
+  const server = await serve(page, { devices: [withModel], models: [five] });
+  await edit(page);
+  const first = dialog(page).getByRole("group", { name: "1. değer: Gerilim L1" });
+  const order = first.getByRole("combobox", { name: "Register sırası" });
+  const choose = async (label: string, option: string) => {
+    await first.getByRole("combobox", { name: label }).click();
+    await page.getByRole("option", { name: option, exact: true }).click();
+  };
+  await expect(order).toHaveText("ABCD");
+  await choose("Veri tipi", "INT16, eksi olabilir");
+  await expect(order).toHaveCount(0);
+  await choose("Veri tipi", "INT32, eksi olabilir");
+  await choose("Register tipi", "Coil");
+  await expect(order).toHaveCount(0);
+  await choose("Register tipi", "Input register");
+  await choose("Register sırası", "DCBA");
+  await first.getByLabel("Ekle").fill("eksi");
+  await dialog(page).getByRole("button", { name: "Kaydet" }).click();
+  await expect(first.getByLabel("Ekle")).toBeFocused();
+  await expect(first.getByText("Sayı yaz, örneğin 0,1 ya da 10")).toBeVisible();
+  await first.getByLabel("Ekle").fill("-2,5");
+  await dialog(page).getByRole("button", { name: "Kaydet" }).click();
+  await expect(dialog(page)).toBeHidden();
+  const { points } = server.writes[0].body as typeof five;
+  expect(points[0]).toMatchObject({ offset: -2.5, modbus: { format: "INT32", order: "DCBA" } });
+  expect(points[1]).toMatchObject({ offset: null, modbus: { order: "ABCD" } });
+});
 
 test("kaydedilmeden kapanan model formu yazılanı saklar", async ({ page }) => {
   const used = [withModel, { ...withModel, id: 2, name: "İkinci analizör" }];
