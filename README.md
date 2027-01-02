@@ -328,7 +328,7 @@ j2mod 3.0.0, SNMP4J. Tabloları Flyway kurar.
 
 25, 29 ve 31 Aralık 2026, 2 Ocak 2027, Linux:
 
-- 250 Java testi, 98 arayüz kuralı testi, 159 tarayıcı testi. Hepsi geçiyor.
+- 262 Java testi, 98 arayüz kuralı testi, 170 tarayıcı testi. Hepsi geçiyor.
 - ModbusSim'de 10 arıza ayarı ve cihaz eklerken yapılabilecek 8 yanlış ayar (yanlış IP, port,
   Slave ID, community, protokol) tek tek denendi, hepsinde takılan adım doğru çıktı.
 - Simülatörlerin önüne gerçek bir güvenlik duvarı (iptables) konup 7 kural elle denendi. Sessizce
@@ -340,6 +340,9 @@ j2mod 3.0.0, SNMP4J. Tabloları Flyway kurar.
   doğru sırada gerilim göründü. Okuma testi ve düzenli okuma aynı sonucu verdi.
 - Community gizleme testlerde ve SNMP simülatöründe denendi: kayıtlı community hiçbir API cevabında,
   veritabanında ve uygulama kaydında açık çıkmadı, ona dokunmadan düzenlenen cihaz çalışmaya devam etti.
+- Giriş: kodda tanımlı bütün istekler giriş yapmadan denendi, hepsi geri çevrildi. Cihaz kayıtlı, çalışan
+  ilk sürüm yeni sürüme yükseltildi: cihazlar yerinde kaldı ve çalıştı. Şifre sıfırlama komutları da
+  denendi.
 - Ayar arama kuralları 190 bin rastgele sahte cihazda denendi: hep bitti, çalışan yaygın ayarı
   kaçırmadı, kayıtlı ayar cevap verince hiçbir şey önermedi.
 
