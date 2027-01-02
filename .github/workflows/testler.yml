@@ -63,11 +63,6 @@ jobs:
         working-directory: frontend
       - name: Deneme kullanıcısına rastgele şifre
         run: echo "NETWATCH_TEST_PASSWORD=$(openssl rand -hex 16)" >> "$GITHUB_ENV"
-      - name: GEÇİCİ giriş ekranının görüntüleri
-        working-directory: frontend
-        run: |
-          npx playwright test giris
-          for f in ilk-kullanici-1440 ilk-kullanici-390 giris-1440 ust-serit-360; do echo "GORUNTU $f $(base64 -w0 ekran/$f.png)"; done
       - run: npm run e2e
         working-directory: frontend
       - uses: actions/upload-artifact@v4
