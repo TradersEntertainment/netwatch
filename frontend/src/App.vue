@@ -4,12 +4,13 @@ import ConfirmDialog from "primevue/confirmdialog";
 import Toast from "primevue/toast";
 import { useToast } from "primevue/usetoast";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from "vue";
-import type { Device } from "./api";
+import { readError, signOut, type Device } from "./api";
 import pcPicture from "./assets/pc.webp";
 import { alreadyKnown } from "./common";
 import DeviceDetail from "./components/DeviceDetail.vue";
 import DeviceForm from "./components/DeviceForm.vue";
 import DeviceList from "./components/DeviceList.vue";
+import EntryScreen from "./components/EntryScreen.vue";
 import ModelsDialog from "./components/ModelsDialog.vue";
 import StackLight from "./components/StackLight.vue";
 import { byUrgency } from "./list";
@@ -180,15 +181,27 @@ const TAB_ICON: Record<Status, string> = {
   paused: UNKNOWN,
 };
 watchEffect(() => {
+  if (store.entry) return void (document.title = "Giriş - NetWatch");
   const text = store.lost ? liveText.value : store.devices.length && top.value.text;
   document.title = text ? `${text} - NetWatch` : "NetWatch";
 });
 const tabIcon = computed(() =>
-  store.loaded || store.lost ? TAB_ICON[top.value.status] : "/favicon.svg",
+  !store.entry && (store.loaded || store.lost) ? TAB_ICON[top.value.status] : "/favicon.svg",
 );
 watchEffect(() => {
   document.querySelector<HTMLLinkElement>("link[rel=icon]")!.href = tabIcon.value;
 });
+
+/** Sayfa baştan açılır: cihazlardan bellekte de bir şey kalmaz. */
+async function leave() {
+  try {
+    await signOut();
+    location.reload();
+  } catch (error) {
+    const summary = `Çıkış yapılamadı: ${readError(error).message}`;
+    toast.add({ severity: "error", summary, life: 6000 });
+  }
+}
 
 let stop = () => {};
 onMounted(() => (stop = store.keepFresh()));
@@ -226,6 +239,14 @@ onBeforeUnmount(() => stop());
           severity="secondary"
           :aria-label="dark ? 'Açık temaya geç' : 'Koyu temaya geç'"
           @click="toggleTheme"
+        />
+        <Button
+          title="Çıkış yap"
+          icon="pi pi-sign-out"
+          text
+          severity="secondary"
+          aria-label="Çıkış yap"
+          @click="leave"
         />
         <Button
           v-if="store.devices.length"
@@ -311,4 +332,6 @@ onBeforeUnmount(() => stop());
     :pt="{ root: { 'aria-describedby': 'onay-sonucu' }, message: { id: 'onay-sonucu' } }"
   />
   <Toast position="bottom-right" />
+  <!-- Panelin üstünü örter, altındaki yerinde kalır: oturum bitince yarım kalan form kaybolmaz -->
+  <EntryScreen v-if="store.entry" :entry="store.entry" />
 </template>

@@ -5,7 +5,8 @@
 #   Panel:              http://localhost:8090
 #   Modbus simülatörü:  http://localhost:8081   (arıza denemek için)
 #
-# Bu sürümde henüz giriş ekranı yok. Bu yüzden portlar yalnızca bu bilgisayardan açılır.
+# Paneli ilk açan kullanıcı adını ve şifresini kendisi belirler, hazır bir şifre yoktur.
+# Portlar yalnızca bu bilgisayardan açılır: panel HTTP'dir, ağda şifreyi açık yollar.
 # Kapatıp verileri silmek için: docker compose down -v
 
 name: netwatch-java

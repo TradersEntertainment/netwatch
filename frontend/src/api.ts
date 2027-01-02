@@ -176,6 +176,17 @@ export const deleteModel = (id: number) => http.delete(`/models/${id}`);
 export const readValue = (input: ReadInput, deviceId: number) =>
   http.post<Reading>("/read", input, { ...patient, params: { deviceId } }).then((r) => r.data);
 
+/** Panel ne istiyor? İlk açılışta kullanıcı oluşturmayı, sonrasında onunla girişi. */
+export type Entry = "setup" | "login";
+/** Sunucu isteği giriş yapılmadığı için mi geri çevirdi? */
+export function entryNeeded(error: unknown): Entry | undefined {
+  if (!axios.isAxiosError(error) || error.response?.status !== 401) return undefined;
+  return error.response.data?.setup ? "setup" : "login";
+}
+export const setUp = (name: string, password: string) => http.post("/setup", { name, password });
+export const signIn = (name: string, password: string) => http.post("/login", { name, password });
+export const signOut = () => http.post("/logout");
+
 /** Sunucunun hatası: genel mesaj ve alan alan açıklamalar. */
 export function readError(error: unknown): { message: string; fields: Record<string, string> } {
   if (axios.isAxiosError(error) && error.response) {

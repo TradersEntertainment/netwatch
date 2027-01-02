@@ -13,7 +13,8 @@ bakacağını söyler.**
   docker compose up -d --build --wait
   ```
 
-  Sonra http://localhost:8090 adresini aç. Ayrıntısı [aşağıda](#windowsta-dene).
+  Sonra http://localhost:8090 adresini aç, kullanıcı adını ve şifreni belirle. Ayrıntısı
+  [aşağıda](#windowsta-dene).
 - **Denendi mi?** Simülatörlerle denendi. **Gerçek cihazda henüz denenmedi.** Ayrıntısı
   [burada](#neler-denendi).
 
@@ -36,7 +37,8 @@ yanlıştır.*
    docker compose up -d --build --wait
    ```
 
-4. http://localhost:8090 adresini aç. Dört cihazda **Çalışıyor** görmelisin.
+4. http://localhost:8090 adresini aç. İlk açılışta bir kullanıcı adı ve en az 10 karakterlik bir
+   şifre belirle, panel bundan sonra onlarla açılır. Dört cihazda **Çalışıyor** görmelisin.
 
    NetWatch'ı bu bilgisayarda daha önce çalıştırdıysan eski cihazların kalır. Baştan başlamak için
    önce `docker compose down -v` çalıştır, eklediğin cihazlar da silinir.
@@ -50,8 +52,8 @@ yanlıştır.*
 Kapatıp verileri silmek için: `docker compose down -v`. İndirilen imajlar kalır, onlar da silinsin
 istersen sonuna `--rmi all` ekle.
 
-3. adımdan sonrası Linux'ta ve Windows 11'de (Docker Desktop) denendi. [Ortak sebep](#ortak-sebep)
-özelliği yalnızca Linux'ta denendi.
+3. adımdan sonrası Linux'ta ve Windows 11'de (Docker Desktop) denendi. [Giriş ekranı](#giriş) ve
+[ortak sebep](#ortak-sebep) yalnızca Linux'ta denendi.
 
 ## Ekranda ne var?
 
@@ -232,6 +234,26 @@ cihazda, soruları tek tek ve ara vererek dener:
 - SNMP'de arama yoktur: community bir paroladır, tahmin edilmez.
 - RTU over TCP ve şifreli Modbus (802) denenmez, NetWatch onları konuşmaz.
 
+### Giriş
+
+Panel ve API yalnızca giriş yapana açıktır. Hazır bir şifre yoktur: paneli ilk açan kullanıcı adını ve
+şifresini kendisi belirler, o ekran bir daha çıkmaz.
+
+- **Eski kurulum:** yeni sürüme geçince cihazların kalır, panel ilk açılışta kullanıcı oluşturmanı ister.
+  Açık kalmış eski sekmeyi yenile.
+- **Oturum:** panel açık durdukça sürer, 8 saat kullanılmazsa biter. NetWatch yeniden başlarsa da yeniden
+  giriş istenir. Cihazların kontrolü giriş yapılmasa da sürer.
+- **Çıkış:** sağ üstteki kapı düğmesi. Yalnızca o tarayıcıdaki oturumu kapatır.
+- **Yanlış şifre:** art arda 5 yanlıştan sonra giriş 30 saniye kapanır.
+- **Şifre saklanmaz:** veritabanında bcrypt özeti durur, ondan şifre geri okunamaz.
+- **Şifreni unutursan** ya da değiştirmek istersen kurulum klasöründe şu iki komutu çalıştır. Cihazların
+  kalır, panel yeniden kullanıcı oluşturmanı ister.
+
+  ```
+  docker compose exec db psql -U netwatch -c "delete from account"
+  docker compose restart app
+  ```
+
 ### Community nasıl saklanır?
 
 SNMP community'si bir paroladır. Yazdıktan sonra panelde ve API'de bir daha görünmez, veritabanında
@@ -268,6 +290,7 @@ flowchart LR
 
 | Klasör | İçinde ne var? |
 |---|---|
+| `backend/.../account` | Giriş, çıkış ve hangi adresin açık olduğu (`SecurityConfig`) |
 | `backend/.../check` | Her protokolün kontrolü. Yeni protokol eklemek için `Checker` yazılır |
 | `backend/.../device` | Cihaz ve model kaydı, alarm kuralları, API |
 | `backend/.../monitor` | Zamanı gelen cihazları kontrol eden döngü |
@@ -281,8 +304,9 @@ flowchart LR
 | `device_model` | Modelin adı ve türü (Modbus ya da SNMP) |
 | `model_point` | Modelin okunacak değerleri: ad, birim, çarpan, ekleme, register ve sırası ya da OID |
 | `check_result` | Son 30 günün kontrol sonuçları |
+| `account` | Panelin tek kullanıcısı: adı ve şifresinin bcrypt özeti |
 
-Java 17, Spring Boot 3.5, Maven, Spring Data JPA, Vue 3, Vite 4, PrimeVue 3, Pinia, axios,
+Java 17, Spring Boot 3.5, Maven, Spring Data JPA, Spring Security, Vue 3, Vite 4, PrimeVue 3, Pinia, axios,
 j2mod 3.0.0, SNMP4J. Tabloları Flyway kurar.
 
 ## Simülatörler
@@ -302,7 +326,7 @@ j2mod 3.0.0, SNMP4J. Tabloları Flyway kurar.
 
 ## Neler denendi?
 
-25, 29 ve 31 Aralık 2026, Linux:
+25, 29 ve 31 Aralık 2026, 2 Ocak 2027, Linux:
 
 - 250 Java testi, 98 arayüz kuralı testi, 159 tarayıcı testi. Hepsi geçiyor.
 - ModbusSim'de 10 arıza ayarı ve cihaz eklerken yapılabilecek 8 yanlış ayar (yanlış IP, port,
@@ -323,7 +347,11 @@ j2mod 3.0.0, SNMP4J. Tabloları Flyway kurar.
 
 ## Bilinen sınırlar
 
-- **Giriş ekranı yok.** Bu yüzden panel yalnızca aynı bilgisayardan açılır. Ağa açma.
+- Panel HTTP'dir, ağda şifreyi açık yollar. Bu yüzden yalnızca aynı bilgisayardan açılır. Ağa açacaksan
+  önüne HTTPS koy.
+- Giriş, paneli ve API'yi korur. NetWatch'ın çalıştığı bilgisayara giren, veritabanına doğrudan bağlanıp
+  kullanıcıyı silebilir.
+- Tek kullanıcı vardır, yetki ayrımı yoktur.
 - Community şifreli saklanır ama SNMP v1 ve v2c onu ağda açık yollar. Ağı dinleyen okuyabilir.
 - NetWatch'ın çalıştığı bilgisayara giren, anahtarı da veritabanını da alıp community'leri açabilir.
 - Değerlerin yalnızca sonuncusu saklanır. Geçmişi ve grafiği yok, değere göre alarm da yok.
@@ -344,7 +372,7 @@ j2mod 3.0.0, SNMP4J. Tabloları Flyway kurar.
 2. **Ne değişti:** son çalıştığı an ile ilk hatayı yan yana gösterir.
 3. **Telegram mesajı:** cihaz kopunca ve düzelince Telegram'dan haber verir.
 
-Daha sonra: giriş ve yetkiler, alarm listesi, grafikler.
+Daha sonra: birden çok kullanıcı ve yetkiler, alarm listesi, grafikler.
 
 ## Geliştirme
 
@@ -380,6 +408,9 @@ PowerShell "running scripts is disabled" derse `npm` yerine `npm.cmd` yaz.
 | `mvn test` | backend | Java testleri |
 | `npm test` | frontend | Sebep ve durum kuralları |
 | `npm run e2e` | frontend | Tarayıcı testleri. Docker kurulumu açık olmalı, ilk seferde önce `npx playwright install chromium` |
+
+Tarayıcı testleri giriş yapar: `NETWATCH_TEST_PASSWORD` ortam değişkenine bir şifre yaz. Kullanıcı yoksa
+`deneme` adıyla oluşturulur, varsa adını `NETWATCH_TEST_USER` ile ver.
 
 Paneldeki cihaz görselleri ve uyarı sesi yapay zekâ ile üretildi. Proje, staj kapsamında yapay zekâ
 (Claude) desteğiyle geliştirildi.
